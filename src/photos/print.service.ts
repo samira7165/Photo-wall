@@ -6,6 +6,8 @@ import { promisify } from 'util';
 import sharp from 'sharp';
 import { FramesService } from './frames.service';
 import { Photo, UPLOAD_DIR } from './photos.service';
+import { PhotosGateway } from './photos.gateway';
+import { PrintAgentGateway, agentMode } from './print-agent.gateway';
 
 const run = promisify(execFile);
 const PRINTS_DIR = join(process.cwd(), 'prints');
@@ -17,15 +19,30 @@ export interface PrintSettings {
   printer: string; // '' = system default printer
 }
 
-/** Puts a photo behind a screen's frame and sends it to the printer, with no dialog. */
+const NO_PRINTER_HERE =
+  'This server has no printer. Set PRINT_AGENT_KEY on the server and run the print helper ' +
+  '(npm run print-agent) on the computer the printer is plugged into.';
+
+/**
+ * Puts a photo behind a screen's frame and prints it with no dialog.
+ * - Local mode (default): prints on this computer's printer.
+ * - Helper mode (PRINT_AGENT_KEY set, e.g. on Hostinger): sends the print to the print helper
+ *   running on the computer the printer is plugged into.
+ */
 @Injectable()
 export class PrintService implements OnModuleInit {
   private readonly logger = new Logger(PrintService.name);
   private settings: PrintSettings = { printer: '' };
 
-  constructor(private readonly frames: FramesService) {}
+  constructor(
+    private readonly frames: FramesService,
+    private readonly agent: PrintAgentGateway,
+    private readonly screens: PhotosGateway,
+  ) {}
 
   async onModuleInit() {
+    this.screens.printerProvider = () => this.agent.status();
+    this.logger.log(agentMode() ? 'Printing via the print helper (PRINT_AGENT_KEY is set)' : 'Printing on this computer');
     if (!existsSync(PRINTS_DIR)) mkdirSync(PRINTS_DIR, { recursive: true });
     try {
       this.settings = { ...this.settings, ...JSON.parse(await fs.readFile(SETTINGS_FILE, 'utf8')) };
@@ -44,7 +61,16 @@ export class PrintService implements OnModuleInit {
     return this.settings;
   }
 
-  async listPrinters(): Promise<{ printers: string[]; default: string }> {
+  status() {
+    return this.agent.status();
+  }
+
+  async listPrinters(): Promise<{ printers: string[]; default: string; helper?: { online: boolean; name: string | null } }> {
+    if (agentMode()) {
+      const info = this.agent.info();
+      const list = await this.agent.printers();
+      return { ...list, helper: { online: !!info, name: info?.name ?? null } };
+    }
     try {
       if (isWindows) {
         const ps =
@@ -86,10 +112,25 @@ export class PrintService implements OnModuleInit {
   }
 
   async print(photo: Photo, screen: string) {
+    if (agentMode() && !this.agent.status().online) {
+      throw new Error('Printer offline: the print helper is not connected. Start it on the computer the printer is plugged into.');
+    }
     const file = await this.compose(photo, screen);
     const printer = this.settings.printer;
     let detail = '';
-    if (isWindows) {
+    let usedPrinter = printer || 'default printer';
+
+    if (agentMode()) {
+      const r = await this.agent.send({
+        id: `${photo.id}-${screen}-${Date.now()}`,
+        screen,
+        printer,
+        filename: basename(file),
+        image: await fs.readFile(file),
+      });
+      detail = r.detail;
+      usedPrinter = r.printer;
+    } else if (isWindows) {
       const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', PS_SCRIPT, '-Path', file];
       if (printer) args.push('-Printer', printer);
       try {
@@ -101,9 +142,14 @@ export class PrintService implements OnModuleInit {
         throw new Error(msg.replace(PS_SCRIPT, '').replace(/^\s*:\s*/, '').trim() || 'Printing failed');
       }
     } else {
-      await run('lp', [...(printer ? ['-d', printer] : []), '-o', 'media=4x6', '-o', 'fit-to-page', file], { timeout: 60000 });
+      try {
+        await run('lp', [...(printer ? ['-d', printer] : []), '-o', 'media=4x6', '-o', 'fit-to-page', file], { timeout: 60000 });
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(NO_PRINTER_HERE);
+        throw new Error(((e as { stderr?: string }).stderr || (e as Error).message).trim() || 'Printing failed');
+      }
     }
-    this.logger.log(`Printed screen ${screen} (${basename(file)}): ${detail || printer || 'default printer'}`);
-    return { ok: true, screen, printer: printer || 'default printer', detail, file: `/prints/${basename(file)}` };
+    this.logger.log(`Printed screen ${screen} (${basename(file)}): ${detail || usedPrinter}`);
+    return { ok: true, screen, printer: usedPrinter, detail, file: `/prints/${basename(file)}` };
   }
 }

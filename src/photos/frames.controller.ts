@@ -67,6 +67,12 @@ export class FramesController {
     return { ok: true };
   }
 
+  /** Is printing available right now? (always yes locally; with the helper, only while it is connected) */
+  @Get('print/status')
+  printStatus() {
+    return this.printer.status();
+  }
+
   @UseGuards(AdminGuard)
   @Get('printers')
   printers() {

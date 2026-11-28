@@ -72,6 +72,10 @@
       background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a91a3' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; }
     select option { color: #000; }
 
+    .helper { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; font-size: 13px; color: var(--muted); }
+    .helper b { color: var(--text); font-weight: 600; }
+    .helper i { width: 8px; height: 8px; border-radius: 50%; background: var(--err); flex: none; }
+    .helper.on i { background: var(--ok); }
     #msg { display: none; margin-top: 14px; padding: 10px 12px; border-radius: 10px; font-weight: 600; font-size: 13px; }
     #msg.ok, #msg.err, #msg.info { display: block; }
     #msg.ok { background: var(--ok-soft); color: var(--ok); }
@@ -116,6 +120,7 @@
     <div class="grid" id="grid"></div>
 
     <h2>Printer</h2>
+    <div class="helper" id="helper" hidden></div>
     <div class="panel">
       <select id="printer"><option value="">Loading printers…</option></select>
       <button class="btn primary" id="savePrinter">Save printer</button>
@@ -220,6 +225,15 @@
     }
     sel.innerHTML = opts.join('');
     sel.value = settings.printer || '';
+    const h = $('helper');
+    h.hidden = !list.helper;
+    if (list.helper) {
+      h.className = 'helper' + (list.helper.online ? ' on' : '');
+      h.innerHTML = list.helper.online
+        ? `<i></i><span>Print helper connected: <b>${esc(list.helper.name)}</b>. These are that computer's printers.</span>`
+        : `<i></i><span><b>Print helper offline.</b> Run <b>Start print helper</b> on the computer the printer is plugged into, then press "Refresh list".</span>`;
+      if (!list.helper.online) return;
+    }
     if (!list.printers.length) say('No printers found on this computer. Install one, then press "Refresh list".', 'err');
   }
   $('refreshPrinters').onclick = loadPrinters;
@@ -239,6 +253,13 @@
   socket.on('frames', (f) => { frames = f || {}; renderAll(); });
   socket.on('photo', (p) => { latest = p; renderAll(); });
   socket.on('clear', () => { latest = null; renderAll(); });
+  // Print helper connected / disconnected → refresh the printer list
+  let helperOnline = null;
+  socket.on('printer', (p) => {
+    if (!p || p.mode !== 'agent') return;
+    if (helperOnline !== null && helperOnline !== p.online) loadPrinters();
+    helperOnline = p.online;
+  });
 
   renderAll();
   loadPrinters();

@@ -6,3 +6,4 @@ hotfolder
 frames/
 prints/
 config/print.json
+print-agent.config.json

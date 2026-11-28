@@ -51,6 +51,18 @@ From the capture page you can also tap any **recent photo** to put it back on th
 
 The photo is cropped to fill the frame, the same way on screen and on paper. Each printed image is also saved in `prints/`.
 
+## Printing when the site is hosted online (print helper)
+
+A hosted server (Hostinger, Render, ...) can't reach a printer plugged into a laptop at the venue. The print helper fixes that: it runs on the laptop with the printer, stays connected to the website, and prints every job from the capture page's **Print** buttons.
+
+1. **On the server**, set the environment variable `PRINT_AGENT_KEY` to a long random value. With it set, the server sends prints to the helper instead of printing itself. Leave it unset when the app runs on the printer laptop.
+2. **On the printer laptop** (Node.js and this project folder with `npm install` done), double-click **`Start print helper.bat`** or run `npm run print-agent`. The first time, it asks for the website address and the key and saves them in `print-agent.config.json`. Keep the window open during the event; it reconnects by itself if the internet drops.
+3. On the admin page, the Printer section shows **Print helper connected** and lists the laptop's printers. Pick **HiTi P525** and press **Save printer**.
+
+The capture page shows **Printer online / Printer offline** next to Print, and the Print buttons are disabled while the helper is offline.
+
+Test without paper: `npm run print-agent -- --dry-run` receives jobs and picks the paper but prints nothing. To force a printer on the laptop side, add `--printer "HiTi P525"`.
+
 ## Customise
 
 **Text and colours**: edit `config/wall.config.json` and refresh the screens. You don't need to restart.

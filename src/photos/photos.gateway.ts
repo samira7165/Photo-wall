@@ -19,9 +19,12 @@ export class PhotosGateway implements OnGatewayConnection {
   latestProvider: () => Photo | null = () => null;
   /** Set by FramesService so a (re)connecting screen gets the current frames. */
   framesProvider: () => Record<string, unknown> = () => ({});
+  /** Set by PrintService: is printing available (local printer, or print helper online)? */
+  printerProvider: () => unknown = () => null;
 
   handleConnection(client: Socket) {
     client.emit('frames', this.framesProvider());
+    client.emit('printer', this.printerProvider());
     const latest = this.latestProvider();
     if (latest) client.emit('photo', latest);
   }
@@ -36,6 +39,10 @@ export class PhotosGateway implements OnGatewayConnection {
 
   broadcastDeleted(id: string) {
     this.server.emit('deleted', { id });
+  }
+
+  broadcastPrinter(status: unknown) {
+    this.server?.emit('printer', status);
   }
 
   broadcastClear() {

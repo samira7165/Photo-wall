@@ -147,6 +147,12 @@
     .tile .btn.busy svg { animation: spin 1s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
+    /* Print helper status (only shown when printing goes through the print helper) */
+    .pstat { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      background: var(--err-soft); color: var(--err); white-space: nowrap; }
+    .pstat::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .pstat.on { background: var(--ok-soft); color: var(--ok); }
+
     /* ── History ─────────────────────────────── */
     #history { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
     #history .h { position: relative; aspect-ratio: 1; border-radius: 9px; overflow: hidden; cursor: pointer; border: 2px solid transparent; background: var(--panel-2); padding: 0; }
@@ -293,7 +299,7 @@
       </section>
 
       <section class="panel">
-        <div class="panel-head"><span class="step">2</span><h2>Print</h2><span class="hint">4×6" · live photo in each screen's frame</span></div>
+        <div class="panel-head"><span class="step">2</span><h2>Print</h2><span class="hint">4×6" · live photo in each screen's frame</span><span class="pstat" id="pstat" hidden></span></div>
         <div class="panel-body">
           <div class="tiles" id="pbtns"></div>
           <div class="note" id="pmsg"></div>
@@ -518,6 +524,14 @@
 
     // ── Print: one tile per screen, prints the live photo inside that screen's frame ──
     let frames = {};
+    let printer = { mode: 'local', online: true, agent: null };
+    function renderPrinter() {
+      const el = $('pstat');
+      el.hidden = printer.mode !== 'agent';
+      el.className = 'pstat' + (printer.online ? ' on' : '');
+      el.textContent = printer.online ? 'Printer online' : 'Printer offline';
+      el.title = printer.online ? `Print helper connected: ${printer.agent || ''}` : 'Start the print helper on the computer the printer is plugged into';
+    }
     function renderTiles() {
       $('pbtns').innerHTML = [1,2,3,4,5].map(i => {
         const f = frames[i];
@@ -525,11 +539,12 @@
           ? `${live ? `<img class="ph" src="${esc(live.url)}" alt="">` : ''}<img src="${esc(f.url)}" alt="Frame ${i}">`
           : `<div class="none">No frame</div>`;
         const title = !f ? `Screen ${i} has no frame yet. Upload one on the admin page.`
+                    : !printer.online ? 'Printer offline: start the print helper on the printer computer'
                     : !liveId ? 'Send a photo to the screens first' : `Print the live photo in screen ${i}'s frame`;
         return `<div class="tile">
             <div class="mini" style="${f ? `aspect-ratio:${f.width}/${f.height}` : ''}">${mini}</div>
             <div class="lbl">Screen ${i}</div>
-            <button class="btn sm" data-screen="${i}" title="${esc(title)}" ${!f || !liveId ? 'disabled' : ''}>${icon('printer')}<span>Print</span></button>
+            <button class="btn sm" data-screen="${i}" title="${esc(title)}" ${!f || !liveId || !printer.online ? 'disabled' : ''}>${icon('printer')}<span>Print</span></button>
           </div>`;
       }).join('');
     }
@@ -557,6 +572,13 @@
     socket.on('photo', (p) => { live = p; liveId = p.id; renderLive(); renderTiles(); loadHistory(); });
     socket.on('clear', () => { live = null; liveId = null; renderLive(); renderTiles(); loadHistory(); });
     socket.on('frames', (f) => { frames = f || {}; renderTiles(); });
+    socket.on('printer', (p) => {
+      if (!p) return;
+      const wasOnline = printer.online;
+      printer = p; renderPrinter(); renderTiles();
+      if (!p.online) sayP('Printer offline. Start the print helper on the computer the printer is plugged into.', 'err');
+      else if (!wasOnline) sayP('Printer is back online.', 'ok');
+    });
     socket.on('deleted', () => loadHistory());
 
     renderLive(); renderTiles(); loadHistory();

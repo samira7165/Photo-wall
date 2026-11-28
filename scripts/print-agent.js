@@ -1,0 +1,174 @@
+#!/usr/bin/env node
+/**
+ * XR Interactive – print helper
+ *
+ * Run this on the computer the photo printer (e.g. HiTi P525L) is plugged into, when the
+ * website runs somewhere else (Hostinger, Render, ...). It stays connected to the website and
+ * prints every job sent from the capture page's Print buttons, with no dialog.
+ *
+ *   npm run print-agent                     (asks for the website address and key the first time)
+ *   npm run print-agent -- --server https://photowall.example.com --key YOUR_KEY [--printer "HiTi P525"]
+ *   npm run print-agent -- --dry-run       (test: receives jobs and picks the paper, but prints nothing)
+ *
+ * Settings are saved in print-agent.config.json next to package.json.
+ * The key must match PRINT_AGENT_KEY on the server.
+ */
+const { execFile } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const readline = require('readline');
+const { io } = require('socket.io-client');
+
+const ROOT = path.join(__dirname, '..');
+const CONFIG_FILE = path.join(ROOT, 'print-agent.config.json');
+const PS_SCRIPT = path.join(__dirname, 'print-image.ps1');
+const JOB_DIR = path.join(os.tmpdir(), 'xr-print-helper');
+const isWindows = process.platform === 'win32';
+const DRY_RUN = process.argv.includes('--dry-run');
+
+const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const log = (...a) => console.log(`[${time()}]`, ...a);
+
+function run(cmd, args, timeout = 90000) {
+  return new Promise((resolve, reject) =>
+    execFile(cmd, args, { timeout, windowsHide: true }, (err, stdout, stderr) =>
+      err ? reject(Object.assign(err, { stdout, stderr })) : resolve({ stdout, stderr }),
+    ),
+  );
+}
+
+// ── Settings ──────────────────────────────────────────────
+function argsConfig() {
+  const out = {};
+  const a = process.argv.slice(2);
+  for (let i = 0; i < a.length; i++) {
+    const m = a[i].match(/^--(server|key|printer|name)(?:=(.*))?$/);
+    if (m) out[m[1]] = m[2] !== undefined ? m[2] : a[++i];
+  }
+  return out;
+}
+
+function ask(q) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((r) => rl.question(q, (ans) => { rl.close(); r(ans.trim()); }));
+}
+
+async function loadConfig() {
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')); } catch { /* first run */ }
+  const fromArgs = argsConfig();
+  cfg = { ...cfg, ...fromArgs };
+  if (process.env.PRINT_SERVER) cfg.server = cfg.server || process.env.PRINT_SERVER;
+  if (process.env.PRINT_AGENT_KEY) cfg.key = cfg.key || process.env.PRINT_AGENT_KEY;
+
+  let changed = Object.keys(fromArgs).length > 0;
+  if (!cfg.server) { cfg.server = await ask('Website address (e.g. https://photowall.example.com): '); changed = true; }
+  if (!cfg.key) { cfg.key = await ask('Print helper key (PRINT_AGENT_KEY on the server): '); changed = true; }
+  cfg.server = String(cfg.server || '').replace(/\/+$/, '');
+  if (!/^https?:\/\//.test(cfg.server)) cfg.server = 'https://' + cfg.server;
+  cfg.name = cfg.name || os.hostname();
+  if (!cfg.key) { console.error('A key is required.'); process.exit(1); }
+  if (changed) {
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2));
+    log(`Saved settings to ${path.basename(CONFIG_FILE)}`);
+  }
+  return cfg;
+}
+
+// ── Printers ──────────────────────────────────────────────
+async function listPrinters() {
+  try {
+    if (isWindows) {
+      const ps =
+        'Add-Type -AssemblyName System.Drawing;' +
+        '$d=(New-Object System.Drawing.Printing.PrinterSettings).PrinterName;' +
+        '@{printers=@([System.Drawing.Printing.PrinterSettings]::InstalledPrinters);default=$d}|ConvertTo-Json -Compress';
+      const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], 20000);
+      const j = JSON.parse(stdout);
+      return { printers: [].concat(j.printers || []), default: j.default || '' };
+    }
+    const { stdout } = await run('lpstat', ['-e'], 20000);
+    const def = await run('lpstat', ['-d'], 20000).catch(() => ({ stdout: '' }));
+    return {
+      printers: stdout.split('\n').map((s) => s.trim()).filter(Boolean),
+      default: (def.stdout.split(':')[1] || '').trim(),
+    };
+  } catch (e) {
+    log('Could not list printers:', e.message);
+    return { printers: [], default: '' };
+  }
+}
+
+async function printFile(file, printer) {
+  if (isWindows) {
+    const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', PS_SCRIPT, '-Path', file];
+    if (printer) args.push('-Printer', printer);
+    if (DRY_RUN) args.push('-DryRun');
+    try {
+      const { stdout } = await run('powershell.exe', args);
+      return (DRY_RUN ? '[dry run, nothing printed] ' : '') + stdout.split(String.fromCharCode(10)).map((l) => l.trim()).filter(Boolean).join(' · ');
+    } catch (e) {
+      const msg = String(e.stderr || e.message).split('\n').find((l) => l.trim()) || 'Printing failed';
+      throw new Error(msg.replace(PS_SCRIPT, '').replace(/^\s*:\s*/, '').trim() || 'Printing failed');
+    }
+  }
+  if (DRY_RUN) return `[dry run] would send to ${printer || 'default printer'}`;
+  await run('lp', [...(printer ? ['-d', printer] : []), '-o', 'media=4x6', '-o', 'fit-to-page', file]);
+  return `Sent to ${printer || 'default printer'}`;
+}
+
+// ── Main ──────────────────────────────────────────────────
+(async () => {
+  const cfg = await loadConfig();
+  fs.mkdirSync(JOB_DIR, { recursive: true });
+  const list = await listPrinters();
+
+  console.log('\n🖨️  XR Interactive print helper');
+  console.log(`   Website  : ${cfg.server}`);
+  console.log(`   Printer  : ${cfg.printer || '(chosen on the admin page)'}${list.default ? `   · system default: ${list.default}` : ''}`);
+  console.log(`   Printers : ${list.printers.join(', ') || 'none found'}`);
+  if (DRY_RUN) console.log('   DRY RUN  : jobs are received but nothing is printed');
+  console.log('   Keep this window open during the event. Press Ctrl+C to stop.\n');
+
+  const socket = io(cfg.server + '/print-agent', {
+    auth: { key: cfg.key, name: cfg.name, printers: list.printers, default: list.default },
+    transports: ['websocket', 'polling'],
+    reconnection: true,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 10000,
+  });
+
+  socket.on('connect', () => log('✅ Connected. Waiting for prints…'));
+  socket.on('disconnect', (reason) => log(`⚠️  Disconnected (${reason}). Reconnecting…`));
+  socket.on('connect_error', (e) => {
+    log(`❌ Cannot connect: ${e.message}`);
+    if (/Wrong print helper key|not enabled/.test(e.message)) {
+      log(`   Check the key in ${path.basename(CONFIG_FILE)} matches PRINT_AGENT_KEY on the server.`);
+    }
+  });
+
+  socket.on('list-printers', async (ack) => ack(await listPrinters()));
+
+  // One print at a time, in the order they arrive.
+  let queue = Promise.resolve();
+  socket.on('job', (job, ack) => {
+    queue = queue.then(async () => {
+      const printer = cfg.printer || job.printer || '';
+      const name = path.basename(String(job.filename || `${Date.now()}.jpg`)).replace(/[^\w.-]/g, '_');
+      const file = path.join(JOB_DIR, name);
+      log(`Printing screen ${job.screen} on ${printer || 'default printer'}…`);
+      try {
+        fs.writeFileSync(file, Buffer.from(job.image));
+        const detail = await printFile(file, printer);
+        log(`   ${detail || 'Sent.'}`);
+        ack({ ok: true, printer: printer || list.default || 'default printer', detail });
+      } catch (e) {
+        log(`   ❌ ${e.message}`);
+        ack({ ok: false, error: e.message });
+      } finally {
+        setTimeout(() => fs.rm(file, { force: true }, () => {}), 60000);
+      }
+    });
+  });
+})();
