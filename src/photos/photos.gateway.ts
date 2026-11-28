@@ -34,6 +34,10 @@ export class PhotosGateway implements OnGatewayConnection {
     this.server.emit('photo', photo);
   }
 
+  broadcastDeleted(id: string) {
+    this.server.emit('deleted', { id });
+  }
+
   broadcastClear() {
     this.server.emit('clear');
   }

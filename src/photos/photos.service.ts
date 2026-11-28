@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { promises as fs, existsSync, mkdirSync } from 'fs';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { randomUUID } from 'crypto';
 import sharp from 'sharp';
 import { PhotosGateway } from './photos.gateway';
@@ -22,6 +22,8 @@ const MAX_EDGE = 1800; // big enough for a portrait screen, small enough to load
 export class PhotosService implements OnModuleInit {
   private readonly logger = new Logger(PhotosService.name);
   private history: Photo[] = [];
+  /** Photo currently on the screens; null while they show the idle state. */
+  private liveId: string | null = null;
 
   constructor(private readonly gateway: PhotosGateway) {}
 
@@ -32,11 +34,25 @@ export class PhotosService implements OnModuleInit {
     } catch {
       this.history = [];
     }
+    this.liveId = this.history[0]?.id ?? null;
     this.gateway.latestProvider = () => this.latest();
   }
 
   latest(): Photo | null {
-    return this.history[0] ?? null;
+    return this.liveId ? this.get(this.liveId) : null;
+  }
+
+  /** Delete a photo and its file. If it was on the screens, they go back to idle. */
+  async remove(id: string): Promise<boolean> {
+    const photo = this.get(id);
+    if (!photo) return false;
+    this.history = this.history.filter((p) => p.id !== id);
+    await fs.writeFile(HISTORY_FILE, JSON.stringify(this.history, null, 2));
+    await fs.rm(join(UPLOAD_DIR, basename(photo.url)), { force: true });
+    if (this.liveId === id) this.clear();
+    this.gateway.broadcastDeleted(id);
+    this.logger.log(`Deleted photo ${basename(photo.url)}`);
+    return true;
   }
 
   get(id: string): Photo | null {
@@ -77,6 +93,7 @@ export class PhotosService implements OnModuleInit {
     await fs.writeFile(HISTORY_FILE, JSON.stringify(this.history, null, 2));
 
     this.logger.log(`New ${source} photo ${fileName} (${info.width}x${info.height})`);
+    this.liveId = photo.id;
     this.gateway.broadcastPhoto(photo);
     return photo;
   }
@@ -87,12 +104,14 @@ export class PhotosService implements OnModuleInit {
     if (!photo) return null;
     this.history = [photo, ...this.history.filter((p) => p.id !== id)];
     void fs.writeFile(HISTORY_FILE, JSON.stringify(this.history, null, 2));
+    this.liveId = photo.id;
     this.gateway.broadcastPhoto(photo);
     return photo;
   }
 
   /** Put the screens back on their idle "Strike a pose" state. */
   clear() {
+    this.liveId = null;
     this.gateway.broadcastClear();
   }
 }

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   NotFoundException,
   Param,
@@ -68,6 +69,12 @@ export class PhotosController {
     const photo = this.photos.show(id);
     if (!photo) throw new NotFoundException();
     return photo;
+  }
+
+  @Delete('photos/:id')
+  async remove(@Param('id') id: string) {
+    if (!(await this.photos.remove(id))) throw new NotFoundException();
+    return { ok: true };
   }
 
   @Post('screens/clear')
