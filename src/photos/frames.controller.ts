@@ -85,14 +85,17 @@ export class FramesController {
     return this.printer.setSettings(body ?? {});
   }
 
-  /** Print the live photo (or `photoId`) inside screen N's frame. */
+  /** Print the live photo (or `photoId`) inside screen N's frame, then clear the screens. */
   @Post('print/:screen')
   async print(@Param('screen') screen: string, @Body() body: { photoId?: string }) {
     checkScreen(screen);
     const photo = body?.photoId ? this.photos.get(body.photoId) : this.photos.latest();
     if (!photo) throw new BadRequestException('There is no photo to print yet.');
     try {
-      return await this.printer.print(photo, screen);
+      const result = await this.printer.print(photo, screen);
+      // Printed: take the photo off the screens so they show only the empty frames for the next guest.
+      this.photos.clear();
+      return result;
     } catch (e) {
       throw new BadRequestException((e as Error).message);
     }

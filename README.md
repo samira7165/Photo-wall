@@ -45,8 +45,8 @@ From the capture page you can also tap any **recent photo** to put it back on th
 
 ## Frames and printing
 
-1. Open **`http://SERVER-IP:3000/admin.html`**. Upload one frame per screen: a **PNG with a transparent window** where the photo goes. Prints are always **1200 × 1800 px (4×6" at 300 dpi)**, so design frames at exactly that size; other sizes are resized and cropped to fit, and a landscape frame becomes 1800 × 1200. The print picks 4×6" paper and fills the sheet, so turn on borderless in the printer's Windows settings for edge-to-edge prints. The frame shows on that screen right away. A screen with no frame keeps its built-in template.
-2. On the same page, pick the printer (or leave it on the system default) and press **Save printer**.
+1. Open **`http://SERVER-IP:3000/admin`**. Upload one frame per screen: a **PNG with a transparent window** where the photo goes. Prints are always **1200 × 1800 px (4×6" at 300 dpi)**, so design frames at exactly that size; other sizes are resized and cropped to fit, and a landscape frame becomes 1800 × 1200. The print picks the printer's 4×6" paper by size (on the HiTi P525L that is "6x4 / 152x100mm", which includes bleed), skips split and combo media, and fills the sheet edge to edge. Dye-sub printers like the HiTi are always borderless; on an inkjet, turn on borderless in the printer's Windows settings. The frame shows on that screen right away. A screen with no frame keeps its built-in template.
+2. On the same page, pick the printer (**HiTi P525** for the photo printer, or leave it on the system default) and press **Save printer**. To check which paper a printer would use without printing: `powershell -ExecutionPolicy Bypass -File scripts\print-image.ps1 -Path frames\screen-1.png -Printer "HiTi P525" -DryRun`.
 3. On the capture page, the **Print 1–5** buttons print the live photo inside that screen's frame. Printing runs on the server laptop with no print dialog. The buttons are not shown on the screens.
 
 The photo is cropped to fill the frame, the same way on screen and on paper. Each printed image is also saved in `prints/`.

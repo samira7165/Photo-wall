@@ -180,11 +180,35 @@
       .navlink span { display: none; }
       footer { padding: 0 16px 28px; }
     }
-    @media (max-width: 520px) {
-      .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-      .tile .btn span { display: none; }
+    @media (max-width: 640px) {
+      main { padding: 12px; gap: 12px; }
+      .col { gap: 12px; }
+      .topbar { height: 56px; gap: 6px; padding: 0 12px; padding-top: env(safe-area-inset-top); height: calc(56px + env(safe-area-inset-top)); }
       .brand small { display: none; }
+      .status { padding: 6px 8px; }
       .status span { display: none; }
+      .panel-head { flex-wrap: wrap; padding: 14px 14px 0; row-gap: 2px; }
+      .panel-head .hint { flex-basis: 100%; padding-left: 0; }
+      .panel-body { padding: 12px 14px 14px; }
+      #drop { max-height: 62vh; max-height: 62svh; border-radius: 10px; }
+      #snap { width: 72px; height: 72px; }
+      .cam-ctrl { padding: 24px 14px 14px; }
+      /* Print tiles: 3 per row so each frame preview is big enough to see */
+      .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
+      /* "On screens now": Clear button drops to its own full-width row */
+      .live { flex-wrap: wrap; gap: 12px; }
+      .live .thumb { width: 64px; }
+      .live #clearBtn { flex-basis: 100%; height: 40px; }
+      #history { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+      footer { padding: 0 12px calc(24px + env(safe-area-inset-bottom)); }
+    }
+    /* Touch screens: bigger tap targets, no hover-only controls */
+    @media (pointer: coarse) {
+      .btn.sm { height: 40px; }
+      .navlink { padding: 10px; }
+      #history .h::after { display: none; }
+      #history .h.live::after { display: block; }
+      #history .h .del { width: 32px; height: 32px; }
     }
   </style>
 </head>
@@ -261,9 +285,9 @@
             <div class="info">
               <div class="badge" id="liveBadge">Idle</div>
               <b id="liveTitle">No photo on screens</b>
-              <span id="liveSub">Screens are showing the idle “Strike a pose!” state.</span>
+              <span id="liveSub">Screens are showing their empty frames, ready for the next guest.</span>
             </div>
-            <button class="btn sm ghost" id="clearBtn" title="Show the idle screen on all 5 screens"><svg><use href="#i-x"/></svg>Clear</button>
+            <button class="btn sm ghost" id="clearBtn" title="Take the photo off all 5 screens"><svg><use href="#i-x"/></svg>Clear</button>
           </div>
         </div>
       </section>
@@ -461,7 +485,7 @@
       $('liveTitle').textContent = p ? 'Showing on all 5 screens' : 'No photo on screens';
       $('liveSub').textContent = p
         ? `${SRC[p.source] || 'Photo'} · ${new Date(p.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-        : 'Screens are showing the idle “Strike a pose!” state.';
+        : 'Screens are showing their empty frames, ready for the next guest.';
       $('clearBtn').disabled = !p;
     }
 
@@ -519,7 +543,7 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photoId: liveId }),
         });
         const j = await r.json().catch(() => ({}));
-        if (r.ok) sayP(`Screen ${n} sent to ${j.printer}.`, 'ok');
+        if (r.ok) sayP(`Screen ${n} sent to ${j.printer}. Screens cleared for the next guest.`, 'ok');
         else sayP(j.message || 'Printing failed.', 'err');
       } catch { sayP('Network error. Is the server running?', 'err'); }
       b.classList.remove('busy'); b.innerHTML = `${icon('printer')}<span>Print</span>`;

@@ -103,13 +103,14 @@
   }
 
   /* Uploaded frame from the admin page. Sized to the frame's own shape and
-     centred in the 9:16 stage. The photo is cropped to fill it, the same way the print is. */
+     centred in the 9:16 stage. The photo is cropped to fill it, the same way the print is.
+     With no photo (after a print or Clear) only the empty frame shows. */
   const framed = (url, frame) => {
     const w = Number(frame.width) || 9, h = Number(frame.height) || 16;
     return `
       <div class="t-frame">
         <div class="fbox" style="aspect-ratio:${w} / ${h};width:min(100cqw, 100cqh * ${w} / ${h})">
-          ${photoOrIdle(url)}
+          ${url ? `<img class="photo" src="${esc(url)}" alt="">` : ''}
           <img class="overlay" src="${esc(frame.url)}" alt="">
         </div>
       </div>`;
