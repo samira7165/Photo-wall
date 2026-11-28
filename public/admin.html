@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Photo Wall – Admin</title>
+  <style>
+    :root { --p: #3b2bd9; --s: #8a5cff; --a: #ffd23f; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      background: linear-gradient(180deg, #17124a, #0c0a24); color: #fff; padding: 24px 20px 48px;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: 24px; }
+    .sub { color: #aaa6d6; margin: 0 0 22px; font-size: 14px; line-height: 1.5; }
+    h2 { font-size: 16px; margin: 30px 0 12px; color: #cfcaf5; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+    .card { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .card h3 { margin: 0; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .tag { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 20px; background: rgba(255,255,255,.12); color: #cfcaf5; }
+    .tag.on { background: #1f6b45; color: #b9ffd6; }
+    .prev {
+      position: relative; aspect-ratio: 9 / 16; border-radius: 10px; overflow: hidden; background: #000;
+      display: flex; align-items: center; justify-content: center; border: 2px dashed transparent;
+    }
+    .prev.over { border-color: var(--a); }
+    .prev .box { position: relative; overflow: hidden; }
+    .prev .box img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .prev .box img.ph { object-fit: cover; object-position: center; }
+    .prev .empty { color: #8f8abf; font-size: 13px; text-align: center; padding: 10px; }
+    .row { display: flex; gap: 8px; }
+    button, select {
+      appearance: none; border: 0; border-radius: 10px; padding: 10px 12px; font: 700 14px system-ui; cursor: pointer;
+      color: #fff; background: rgba(255,255,255,.12);
+    }
+    button.primary { background: linear-gradient(135deg, var(--p), var(--s)); flex: 1; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    select { background: rgba(255,255,255,.1); min-width: 280px; }
+    select option { color: #000; }
+    input[type=file] { display: none; }
+    .meta { font-size: 12px; color: #8f8abf; min-height: 16px; }
+    .panel { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 16px; padding: 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    #msg { min-height: 22px; margin-top: 14px; font-weight: 600; }
+    #msg.ok { color: #6ef0a0; } #msg.err { color: #ff7b7b; }
+    .links { margin-top: 28px; font-size: 13px; color: #8f8abf; }
+    .links a { color: #cfcaf5; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⚙️ Photo Wall admin</h1>
+  <p class="sub">
+    Upload one frame per screen. Use a <b>PNG with a see-through (transparent) window</b> where the photo should show.
+    Each frame shows on its screen right away, and the <b>Print</b> buttons on the capture page print the photo inside it.<br>
+    Prints are <b>1200 × 1800 px (4×6" at 300 dpi)</b>, so design frames at exactly that size.
+    Other sizes are resized and cropped to fit (a landscape frame becomes 1800 × 1200).
+    You can drop a file straight onto a slot.
+  </p>
+
+  <h2>Frames</h2>
+  <div class="grid" id="grid"></div>
+
+  <h2>Printer</h2>
+  <div class="panel">
+    <select id="printer"><option value="">Loading printers…</option></select>
+    <button id="savePrinter">Save printer</button>
+    <button id="refreshPrinters">Refresh list</button>
+  </div>
+  <div id="msg"></div>
+
+  <div class="links">
+    <a href="/" target="_blank">Capture page (with print buttons)</a> ·
+    <a href="/wall" target="_blank">Preview all 5 screens</a>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const say = (t, cls = '') => { $('msg').textContent = t; $('msg').className = cls; };
+  let frames = {}, latest = null;
+
+  $('grid').innerHTML = [1, 2, 3, 4, 5].map((i) => `
+    <div class="card" data-screen="${i}">
+      <h3>Screen ${i} <span class="tag" id="tag${i}">No frame</span></h3>
+      <div class="prev" id="prev${i}"></div>
+      <div class="meta" id="meta${i}"></div>
+      <div class="row">
+        <button class="primary" data-act="up">Upload frame</button>
+        <button data-act="rm" title="Remove frame (screen goes back to its built-in template)">Remove</button>
+      </div>
+      <input type="file" accept="image/png,image/*" id="file${i}">
+    </div>`).join('');
+
+  function renderSlot(i) {
+    const f = frames[i];
+    const card = document.querySelector(`.card[data-screen="${i}"]`);
+    card.querySelector('[data-act="rm"]').disabled = !f;
+    card.querySelector('[data-act="up"]').textContent = f ? 'Replace frame' : 'Upload frame';
+    $('tag' + i).textContent = f ? 'Frame set' : 'No frame';
+    $('tag' + i).className = 'tag' + (f ? ' on' : '');
+    $('meta' + i).textContent = f ? `${f.width} × ${f.height} px` : 'Using built-in template';
+    if (!f) { $('prev' + i).innerHTML = `<div class="empty">No frame yet.<br>Upload a PNG or drop one here.</div>`; return; }
+    const w = f.width, h = f.height;
+    $('prev' + i).innerHTML = `
+      <div class="box">
+        ${latest ? `<img class="ph" src="${esc(latest.url)}" alt="">` : ''}
+        <img src="${esc(f.url)}" alt="Frame ${i}">
+      </div>`;
+    fitBox($('prev' + i), w, h);
+  }
+
+  // Fit the frame preview inside the 9:16 slot, keeping the frame's own shape.
+  function fitBox(prev, w, h) {
+    const box = prev.querySelector('.box');
+    const pw = prev.clientWidth, ph = prev.clientHeight;
+    const s = Math.min(pw / w, ph / h);
+    box.style.width = (w * s) + 'px'; box.style.height = (h * s) + 'px';
+  }
+  window.addEventListener('resize', () => [1, 2, 3, 4, 5].forEach((i) => frames[i] && fitBox($('prev' + i), frames[i].width, frames[i].height)));
+
+  function renderAll() { [1, 2, 3, 4, 5].forEach(renderSlot); }
+
+  async function upload(i, file) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return say('That is not an image.', 'err');
+    const fd = new FormData(); fd.append('frame', file);
+    say(`Uploading frame for screen ${i}…`);
+    const r = await fetch(`/api/frames/${i}`, { method: 'POST', body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return say(j.message || 'Upload failed.', 'err');
+    say(`✅ Screen ${i} frame saved (${j.width} × ${j.height}). It is live on screen ${i}.`, 'ok');
+  }
+
+  $('grid').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button'); if (!btn) return;
+    const i = btn.closest('.card').dataset.screen;
+    if (btn.dataset.act === 'up') $('file' + i).click();
+    if (btn.dataset.act === 'rm') {
+      if (!confirm(`Remove the frame from screen ${i}?`)) return;
+      await fetch(`/api/frames/${i}`, { method: 'DELETE' });
+      say(`Screen ${i} frame removed.`, 'ok');
+    }
+  });
+  $('grid').addEventListener('change', (e) => {
+    if (e.target.type !== 'file') return;
+    const i = e.target.closest('.card').dataset.screen;
+    upload(i, e.target.files[0]); e.target.value = '';
+  });
+  // Drag & drop a PNG onto a slot
+  $('grid').addEventListener('dragover', (e) => { const p = e.target.closest('.prev'); if (p) { e.preventDefault(); p.classList.add('over'); } });
+  $('grid').addEventListener('dragleave', (e) => { const p = e.target.closest('.prev'); if (p) p.classList.remove('over'); });
+  $('grid').addEventListener('drop', (e) => {
+    const p = e.target.closest('.prev'); if (!p) return;
+    e.preventDefault(); p.classList.remove('over');
+    upload(p.closest('.card').dataset.screen, e.dataTransfer.files[0]);
+  });
+
+  // Printer
+  async function loadPrinters() {
+    const sel = $('printer');
+    sel.innerHTML = '<option value="">Loading printers…</option>';
+    const [list, settings] = await Promise.all([
+      fetch('/api/printers').then((r) => r.json()).catch(() => ({ printers: [], default: '' })),
+      fetch('/api/print/settings').then((r) => r.json()).catch(() => ({ printer: '' })),
+    ]);
+    const opts = [`<option value="">System default${list.default ? ` (${esc(list.default)})` : ''}</option>`]
+      .concat(list.printers.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`));
+    if (settings.printer && !list.printers.includes(settings.printer)) {
+      opts.push(`<option value="${esc(settings.printer)}">${esc(settings.printer)} (not found)</option>`);
+    }
+    sel.innerHTML = opts.join('');
+    sel.value = settings.printer || '';
+    if (!list.printers.length) say('No printers found on this computer. Install one, then press "Refresh list".', 'err');
+  }
+  $('refreshPrinters').onclick = loadPrinters;
+  $('savePrinter').onclick = async () => {
+    const r = await fetch('/api/print/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ printer: $('printer').value }),
+    });
+    say(r.ok ? `✅ Prints will go to: ${$('printer').value || 'the system default printer'}` : 'Could not save.', r.ok ? 'ok' : 'err');
+  };
+
+  // Live updates (frames changed elsewhere, new photo for the preview)
+  const socket = io();
+  socket.on('frames', (f) => { frames = f || {}; renderAll(); });
+  socket.on('photo', (p) => { latest = p; renderAll(); });
+  socket.on('clear', () => {});
+
+  renderAll();
+  loadPrinters();
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Photo Wall – Screen</title>
+  <link rel="stylesheet" href="/templates.css">
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    body { display: flex; align-items: center; justify-content: center; cursor: none; }
+    /* Fill a portrait screen; letterbox on anything else */
+    #stage { height: min(100vh, 100vw * 16 / 9); }
+    #hint {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      font: 600 13px system-ui; color: #fff; background: rgba(0,0,0,.6);
+      padding: 6px 12px; border-radius: 20px; transition: opacity .6s; cursor: default;
+    }
+    #status { position: fixed; top: 10px; right: 10px; width: 10px; height: 10px; border-radius: 50%; background: #e33; }
+    #status.on { background: transparent; }
+  </style>
+</head>
+<body>
+  <div id="stage" class="stage"></div>
+  <div id="status" title="Disconnected from server"></div>
+  <div id="hint">Click / tap for full screen</div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/templates.js"></script>
+  <script>
+    const id = new URLSearchParams(location.search).get('id') || '1';
+    const stage = document.getElementById('stage');
+    const status = document.getElementById('status');
+    let cfg = null;
+    let currentUrl = null;
+    let frames = {};
+    document.title = `Photo Wall – Screen ${id}`;
+
+    function draw(url, animate) {
+      currentUrl = url;
+      const go = () => {
+        stage.classList.remove('enter');
+        PhotoWall.render(stage, id, cfg, url, frames);
+        if (animate) { void stage.offsetWidth; stage.classList.add('enter'); }
+      };
+      if (!url) return go();
+      // Preload so the photo appears at the same moment on every screen
+      const img = new Image();
+      img.onload = img.onerror = go;
+      img.src = url;
+    }
+
+    async function start() {
+      [cfg, frames] = await Promise.all([
+        fetch('/api/config').then(r => r.json()),
+        fetch('/api/frames').then(r => r.json()).catch(() => ({})),
+      ]);
+      draw(null, false);
+
+      const socket = io();
+      socket.on('connect', () => status.classList.add('on'));
+      socket.on('disconnect', () => status.classList.remove('on'));
+      socket.on('photo', (p) => { if (p.url !== currentUrl) draw(p.url, true); });
+      socket.on('clear', () => draw(null, false));
+      // Admin uploaded or removed a frame: redraw only if this screen's frame changed
+      socket.on('frames', (f) => {
+        const changed = JSON.stringify(f[id] || null) !== JSON.stringify(frames[id] || null);
+        frames = f || {};
+        if (changed) draw(currentUrl, false);
+      });
+    }
+    start();
+
+    // Fullscreen + hint
+    document.body.addEventListener('click', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    });
+    setTimeout(() => document.getElementById('hint').style.opacity = 0, 4000);
+    // Embedded in the preview wall? Hide the chrome.
+    if (window.self !== window.top) { document.getElementById('hint').remove(); document.body.style.cursor = 'default'; }
+  </script>
+</body>
+</html>

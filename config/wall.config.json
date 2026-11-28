@@ -1,0 +1,40 @@
+{
+  "brandName": "YOUR BRAND",
+  "eventName": "Moments Live 2026",
+  "hashtag": "#MomentsLive",
+  "colors": {
+    "primary": "#3b2bd9",
+    "secondary": "#8a5cff",
+    "accent": "#ffd23f",
+    "light": "#f5f3ff",
+    "dark": "#0c0a24"
+  },
+  "screens": {
+    "1": {
+      "template": "poster",
+      "headline": "READY. SET. GO!",
+      "tagline": "Wherever you're headed, we've got you."
+    },
+    "2": {
+      "template": "magazine",
+      "headline": "MOMENTS",
+      "tagline": "The faces behind the moments that matter",
+      "coverLines": ["Issue No. 01", "Today's Star", "Live from the event"]
+    },
+    "3": {
+      "template": "polaroid",
+      "headline": "Life, captured.",
+      "tagline": "One frame. Endless stories."
+    },
+    "4": {
+      "template": "neon",
+      "headline": "EVERYDAY MOMENTS",
+      "tagline": "Shine in every one of them"
+    },
+    "5": {
+      "template": "ticket",
+      "headline": "BOARDING PASS",
+      "tagline": "Destination: Your Next Adventure"
+    }
+  }
+}

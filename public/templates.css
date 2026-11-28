@@ -1,0 +1,180 @@
+/* Fonts are bundled in /fonts so screens look right with no internet (SIL OFL licensed). */
+@font-face { font-family: 'Anton'; src: url('/fonts/anton-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: block; }
+@font-face { font-family: 'Caveat'; src: url('/fonts/caveat-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: block; }
+@font-face { font-family: 'Inter'; src: url('/fonts/inter-latin-600-normal.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: 'Inter'; src: url('/fonts/inter-latin-700-normal.woff2') format('woff2'); font-weight: 700; }
+@font-face { font-family: 'Inter'; src: url('/fonts/inter-latin-800-normal.woff2') format('woff2'); font-weight: 800; }
+
+/* All sizes use cqw / cqh (percent of the 9:16 stage), so templates
+   scale to any screen: a 55" portrait TV, a laptop, or a preview tile. */
+
+.stage {
+  --primary: #3b2bd9; --secondary: #8a5cff; --accent: #ffd23f;
+  --light: #f5f3ff; --dark: #0c0a24;
+  --display: 'Anton', 'Impact', 'Arial Narrow Bold', 'Arial Black', sans-serif;
+  --body: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --hand: 'Caveat', 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive;
+  position: relative;
+  aspect-ratio: 9 / 16;
+  container-type: size;
+  overflow: hidden;
+  font-family: var(--body);
+  background: var(--dark);
+}
+.stage > div { position: absolute; inset: 0; }
+.stage h1, .stage p { margin: 0; }
+
+/* Shared photo / idle placeholder */
+.photo { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; display: block; }
+.idle {
+  width: 100%; height: 100%; display: flex; flex-direction: column; gap: 2cqh;
+  align-items: center; justify-content: center; text-align: center;
+  font: 700 6cqw/1.1 var(--body); color: rgba(255,255,255,.85);
+  background: repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 3cqw, rgba(255,255,255,.12) 3cqw 6cqw), var(--secondary);
+}
+.idle-icon { font-size: 16cqw; animation: bob 2s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-1.5cqh) rotate(-6deg); } }
+
+/* New photo entrance */
+.stage.enter .photo { animation: reveal .9s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes reveal { from { opacity: 0; transform: scale(1.12); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+.stage.enter::after {
+  content: ''; position: absolute; inset: 0; background: #fff; pointer-events: none;
+  animation: flash .6s ease-out both;
+}
+@keyframes flash { from { opacity: .9; } to { opacity: 0; } }
+
+/* ───────────── 1. POSTER ───────────── */
+.t-poster {
+  background: linear-gradient(160deg, var(--light) 0 55%, var(--primary) 55% 100%);
+  display: flex; flex-direction: column; align-items: center; padding: 6cqh 8cqw 4cqh;
+  color: var(--primary);
+}
+.t-poster .shape { position: absolute; border-radius: 50%; }
+.t-poster .shape-a { width: 70cqw; height: 70cqw; right: -30cqw; top: -18cqw; background: var(--secondary); opacity: .18; }
+.t-poster .shape-b { width: 40cqw; height: 40cqw; left: -18cqw; bottom: 10cqh; background: var(--accent); opacity: .35; }
+.t-poster .brand { position: relative; font: 800 4cqw var(--body); letter-spacing: .5cqw; }
+.t-poster h1 { position: relative; font: 400 13cqw/1 var(--display); text-align: center; margin: 1.5cqh 0 3cqh; letter-spacing: .3cqw; }
+.t-poster .frame {
+  position: relative; width: 78cqw; flex: 1; min-height: 0;
+  background: #fff; padding: 2.5cqw; border-radius: 3cqw;
+  box-shadow: 0 2cqh 5cqh rgba(0,0,0,.3);
+}
+.t-poster .frame > * { border-radius: 1.5cqw; overflow: hidden; }
+.t-poster .tagline { position: relative; color: #fff; font: 600 4.2cqw/1.3 var(--body); text-align: center; margin: 3cqh 0 2cqh; }
+.t-poster .footer {
+  position: relative; width: 100%; display: flex; justify-content: space-between;
+  color: var(--accent); font: 700 3.2cqw var(--body); text-transform: uppercase; letter-spacing: .3cqw;
+}
+
+/* ───────────── 2. MAGAZINE ───────────── */
+.t-magazine { color: #fff; }
+.t-magazine .bleed { position: absolute; inset: 0; }
+.t-magazine .shade {
+  position: absolute; inset: 0;
+  background: linear-gradient(to bottom, rgba(0,0,0,.55) 0%, transparent 28%, transparent 60%, rgba(0,0,0,.8) 100%);
+}
+.t-magazine .top { position: absolute; top: 3cqh; left: 6cqw; right: 6cqw; text-align: center; }
+.t-magazine .issue { font: 700 3cqw var(--body); letter-spacing: .6cqw; text-transform: uppercase; color: var(--accent); }
+.t-magazine h1 { font: 400 25cqw/0.95 var(--display); letter-spacing: -.3cqw; text-shadow: 0 .6cqw 2cqw rgba(0,0,0,.35); }
+.t-magazine .lines { position: absolute; left: 6cqw; top: 26cqh; margin: 0; padding: 0; list-style: none; }
+.t-magazine .lines li {
+  font: 800 4cqw/1.2 var(--body); text-transform: uppercase; margin-bottom: 2.5cqh; max-width: 34cqw;
+  padding-left: 2.5cqw; border-left: 1cqw solid var(--accent); text-shadow: 0 .3cqw 1cqw rgba(0,0,0,.6);
+}
+.t-magazine .bottom { position: absolute; left: 6cqw; right: 6cqw; bottom: 4cqh; display: grid; grid-template-columns: 1fr auto; gap: 1cqh 4cqw; align-items: end; }
+.t-magazine .tagline { font: 400 8cqw/1 var(--display); text-transform: uppercase; grid-column: 1; }
+.t-magazine .barcode {
+  grid-column: 2; grid-row: 1 / span 2; width: 18cqw; height: 9cqw; background:
+  repeating-linear-gradient(90deg, #000 0 .5cqw, #fff .5cqw 1cqw, #000 1cqw 1.3cqw, #fff 1.3cqw 2.2cqw);
+  border: 1.2cqw solid #fff;
+}
+.t-magazine .tag { font: 700 3.4cqw var(--body); color: var(--accent); }
+
+/* ───────────── 3. POLAROID ───────────── */
+.t-polaroid {
+  background: radial-gradient(circle at 20% 10%, var(--secondary), var(--primary) 60%, var(--dark));
+  display: flex; flex-direction: column; align-items: center; padding: 7cqh 8cqw 4cqh; color: #fff;
+}
+.t-polaroid .dots { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.15) .5cqw, transparent .6cqw); background-size: 6cqw 6cqw; }
+.t-polaroid h1 { position: relative; font: 700 13cqw/1 var(--hand); color: var(--accent); transform: rotate(-4deg); margin-bottom: 4cqh; }
+.t-polaroid .pol {
+  position: relative; width: 76cqw; background: #fdfdf8; padding: 4cqw 4cqw 0; transform: rotate(3deg);
+  box-shadow: 0 2.5cqh 6cqh rgba(0,0,0,.45);
+}
+.t-polaroid .tape {
+  position: absolute; top: -3cqw; left: 50%; width: 26cqw; height: 7cqw; transform: translateX(-50%) rotate(-5deg);
+  background: rgba(255,240,180,.75); box-shadow: 0 .3cqw .8cqw rgba(0,0,0,.15); z-index: 2;
+}
+.t-polaroid .pic { aspect-ratio: 4 / 5; overflow: hidden; background: #222; }
+.t-polaroid .caption { font: 700 7cqw/1 var(--hand); color: #333; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4cqw 0 5cqw; }
+.t-polaroid .tagline { position: relative; font: 600 4.6cqw/1.3 var(--body); margin-top: auto; text-align: center; }
+.t-polaroid .brand { position: relative; margin-top: 1.5cqh; font: 800 3.4cqw var(--body); letter-spacing: .8cqw; opacity: .8; }
+
+/* ───────────── 4. NEON ───────────── */
+.t-neon {
+  background: var(--dark); display: flex; flex-direction: column; align-items: center;
+  padding: 6cqh 8cqw 5cqh; color: #fff; text-align: center;
+}
+.t-neon .glow { position: absolute; border-radius: 50%; filter: blur(12cqw); opacity: .55; }
+.t-neon .g1 { width: 80cqw; height: 80cqw; background: var(--primary); top: -20cqw; left: -30cqw; }
+.t-neon .g2 { width: 70cqw; height: 70cqw; background: var(--secondary); bottom: -10cqw; right: -30cqw; }
+.t-neon .brand { position: relative; font: 700 3.4cqw var(--body); letter-spacing: 1cqw; color: var(--accent); }
+.t-neon h1 {
+  position: relative; font: 400 12cqw/1 var(--display); margin: 2cqh 0 4cqh; color: #fff;
+  text-shadow: 0 0 1cqw #fff, 0 0 3cqw var(--secondary), 0 0 6cqw var(--secondary), 0 0 10cqw var(--primary);
+  animation: flicker 4s infinite;
+}
+@keyframes flicker { 0%, 92%, 100% { opacity: 1; } 93% { opacity: .55; } 95% { opacity: 1; } 96% { opacity: .7; } }
+.t-neon .ring {
+  position: relative; width: 74cqw; flex: 1; min-height: 0; padding: 1.4cqw; border-radius: 6cqw; overflow: hidden;
+  box-shadow: 0 0 5cqw var(--secondary);
+}
+.t-neon .ring::before {
+  content: ''; position: absolute; inset: -50%;
+  background: conic-gradient(var(--accent), var(--secondary), var(--primary), #00e5ff, var(--accent));
+  animation: spin 5s linear infinite;
+}
+@keyframes spin { to { transform: rotate(1turn); } }
+.t-neon .inner { position: relative; width: 100%; height: 100%; border-radius: 5cqw; overflow: hidden; background: #000; }
+.t-neon .tagline { position: relative; font: 600 4.8cqw/1.3 var(--body); margin-top: 4cqh; color: #e9e4ff; }
+.t-neon .footer { position: relative; margin-top: 1.5cqh; font: 700 3.6cqw var(--body); color: var(--accent); }
+
+/* ───────────── 5. TICKET ───────────── */
+.t-ticket {
+  background:
+    repeating-linear-gradient(-45deg, transparent 0 4cqw, rgba(255,255,255,.05) 4cqw 8cqw),
+    linear-gradient(180deg, var(--primary), var(--dark));
+  display: flex; flex-direction: column; align-items: center; padding: 5cqh 7cqw 3.5cqh;
+}
+.t-ticket .brand { font: 800 4cqw var(--body); letter-spacing: .8cqw; color: #fff; margin-bottom: 2.5cqh; }
+.t-ticket .card {
+  position: relative; width: 100%; flex: 1; min-height: 0; background: #fff; border-radius: 4cqw;
+  display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 2cqh 5cqh rgba(0,0,0,.4);
+}
+.t-ticket .head {
+  display: flex; justify-content: space-between; align-items: center; padding: 2.4cqh 6cqw;
+  background: var(--accent); color: var(--dark); font: 400 7cqw/1 var(--display); letter-spacing: .3cqw;
+}
+.t-ticket .pic { flex: 1; min-height: 0; overflow: hidden; }
+.t-ticket .grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 1.6cqh 4cqw; padding: 2.4cqh 6cqw; }
+.t-ticket label { display: block; font: 700 2.4cqw var(--body); text-transform: uppercase; letter-spacing: .4cqw; color: #8a86a8; }
+.t-ticket b { font: 800 4.2cqw/1.1 var(--body); color: var(--dark); }
+.t-ticket .perf { position: relative; height: 0; border-top: .6cqw dashed #c9c6dd; margin: 0 6cqw; }
+.t-ticket .perf::before, .t-ticket .perf::after {
+  content: ''; position: absolute; top: -4cqw; width: 8cqw; height: 8cqw; border-radius: 50%; background: var(--dark);
+}
+.t-ticket .perf::before { left: -10cqw; } .t-ticket .perf::after { right: -10cqw; }
+.t-ticket .stub { display: flex; align-items: center; gap: 5cqw; padding: 2.4cqh 6cqw; }
+.t-ticket .stub .barcode {
+  flex: 0 0 36cqw; height: 11cqw;
+  background: repeating-linear-gradient(90deg, var(--dark) 0 .6cqw, #fff .6cqw 1.1cqw, var(--dark) 1.1cqw 1.4cqw, #fff 1.4cqw 2.4cqw, var(--dark) 2.4cqw 3.4cqw, #fff 3.4cqw 3.9cqw);
+}
+.t-ticket .dest { font: 700 3.6cqw/1.25 var(--body); color: var(--primary); }
+.t-ticket .footer { margin-top: 2cqh; font: 700 3.2cqw var(--body); color: #fff; opacity: .85; letter-spacing: .2cqw; }
+
+/* Uploaded frame (admin page): photo behind a PNG overlay, same crop as the print */
+.t-frame { display: flex; align-items: center; justify-content: center; background: #000; }
+.t-frame .fbox { position: relative; overflow: hidden; }
+.t-frame .fbox .photo, .t-frame .fbox .idle { position: absolute; inset: 0; object-position: center; }
+.t-frame .fbox .overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }

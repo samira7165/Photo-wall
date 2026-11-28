@@ -1,0 +1,93 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { FramesService, SCREEN_IDS } from './frames.service';
+import { PhotosService } from './photos.service';
+import { PrintService } from './print.service';
+
+function checkScreen(screen: string) {
+  if (!SCREEN_IDS.includes(screen)) throw new BadRequestException('Screen must be 1 to 5');
+}
+
+@Controller('api')
+export class FramesController {
+  constructor(
+    private readonly frames: FramesService,
+    private readonly photos: PhotosService,
+    private readonly printer: PrintService,
+  ) {}
+
+  @Get('frames')
+  list() {
+    return this.frames.publicList();
+  }
+
+  /** multipart/form-data with field `frame` (PNG with a transparent window). */
+  @Post('frames/:screen')
+  @UseInterceptors(
+    FileInterceptor('frame', {
+      storage: memoryStorage(),
+      limits: { fileSize: 40 * 1024 * 1024 },
+      fileFilter: (_req, file, cb) =>
+        file.mimetype.startsWith('image/')
+          ? cb(null, true)
+          : cb(new BadRequestException('Only image files are allowed'), false),
+    }),
+  )
+  async upload(@Param('screen') screen: string, @UploadedFile() file: Express.Multer.File) {
+    checkScreen(screen);
+    if (!file) throw new BadRequestException('No frame received (field name must be "frame")');
+    try {
+      const f = await this.frames.save(screen, file.buffer);
+      return { url: f.url, width: f.width, height: f.height };
+    } catch {
+      throw new BadRequestException('Could not read that image. Use a PNG.');
+    }
+  }
+
+  @Delete('frames/:screen')
+  async remove(@Param('screen') screen: string) {
+    checkScreen(screen);
+    await this.frames.remove(screen);
+    return { ok: true };
+  }
+
+  @Get('printers')
+  printers() {
+    return this.printer.listPrinters();
+  }
+
+  @Get('print/settings')
+  printSettings() {
+    return this.printer.getSettings();
+  }
+
+  @Put('print/settings')
+  savePrintSettings(@Body() body: { printer?: string }) {
+    return this.printer.setSettings(body ?? {});
+  }
+
+  /** Print the live photo (or `photoId`) inside screen N's frame. */
+  @Post('print/:screen')
+  async print(@Param('screen') screen: string, @Body() body: { photoId?: string }) {
+    checkScreen(screen);
+    const photo = body?.photoId ? this.photos.get(body.photoId) : this.photos.latest();
+    if (!photo) throw new BadRequestException('There is no photo to print yet.');
+    try {
+      return await this.printer.print(photo, screen);
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+  }
+}

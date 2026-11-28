@@ -1,0 +1,8 @@
+node_modules
+dist
+uploads/*
+!uploads/.gitkeep
+hotfolder
+frames/
+prints/
+config/print.json
