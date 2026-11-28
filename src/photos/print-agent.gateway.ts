@@ -33,6 +33,7 @@ export interface AgentJob {
   screen: string;
   printer: string;
   filename: string;
+  adjust: { scale: number; offsetX: number; offsetY: number };
   image: Buffer;
 }
 

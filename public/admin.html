@@ -16,7 +16,7 @@
     html, body { margin: 0; background: var(--bg); color: var(--text); }
     body { min-height: 100vh; font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
     a { color: inherit; text-decoration: none; }
-    button, select { font: inherit; color: inherit; }
+    button { font: inherit; color: inherit; }
     input[type=file] { display: none; }
     [hidden] { display: none !important; }
 
@@ -68,14 +68,29 @@
     .row .primary { flex: 1; min-width: 0; }
 
     .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    select { appearance: none; height: 40px; padding: 0 36px 0 12px; border-radius: 10px; border: 1px solid var(--line-2); flex: 1 1 280px; min-width: 0; max-width: 460px;
-      background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a91a3' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; }
-    select option { color: #000; }
+    .plist { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; flex: 1 1 100%; }
+    .pbtn { appearance: none; text-align: left; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s; }
+    .pbtn:hover { background: var(--panel-2); }
+    .pbtn .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-2); flex: none; display: grid; place-items: center; }
+    .pbtn.sel { border-color: var(--accent); background: var(--accent-soft); }
+    .pbtn.sel .dot { border-color: var(--accent); }
+    .pbtn.sel .dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-hi); }
+    .pbtn .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .pbtn .nm small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+    .pbtn .ph { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; padding: 2px 7px; border-radius: 6px; background: var(--ok-soft); color: var(--ok); white-space: nowrap; }
+    .plist .loading { color: var(--muted); padding: 6px 2px; }
 
     .helper { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; font-size: 13px; color: var(--muted); }
     .helper b { color: var(--text); font-weight: 600; }
     .helper i { width: 8px; height: 8px; border-radius: 50%; background: var(--err); flex: none; }
     .helper.on i { background: var(--ok); }
+    .adj { align-items: flex-end; }
+    .adj-help { flex: 1 1 100%; margin: 0 0 2px; color: var(--muted); font-size: 13px; }
+    .adj label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .adj label span { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
+    .adj input { width: 96px; height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
+    .adj input:focus { outline: none; border-color: var(--accent); }
     #msg { display: none; margin-top: 14px; padding: 10px 12px; border-radius: 10px; font-weight: 600; font-size: 13px; }
     #msg.ok, #msg.err, #msg.info { display: block; }
     #msg.ok { background: var(--ok-soft); color: var(--ok); }
@@ -94,7 +109,7 @@
       .row { flex-direction: column; gap: 6px; }
       .row .btn, .row .primary { width: 100%; flex: none; }
       .panel { padding: 12px; }
-      .panel select { flex-basis: 100%; max-width: none; }
+      .plist { grid-template-columns: 1fr; }
       .panel .btn { flex: 1; }
     }
   </style>
@@ -122,9 +137,17 @@
     <h2>Printer</h2>
     <div class="helper" id="helper" hidden></div>
     <div class="panel">
-      <select id="printer"><option value="">Loading printers…</option></select>
-      <button class="btn primary" id="savePrinter">Save printer</button>
+      <div class="plist" id="printer"><div class="loading">Loading printers…</div></div>
       <button class="btn" id="refreshPrinters">Refresh list</button>
+    </div>
+    <h2>Print position</h2>
+    <div class="panel adj">
+      <p class="adj-help">If the edge of the print gets cut, nudge it here and print again. Most prints need no change.</p>
+      <label>Size <span><input type="number" id="adjScale" step="0.5" min="80" max="120"> %</span></label>
+      <label>Move down <span><input type="number" id="adjY" step="0.5" min="-20" max="20"> mm</span></label>
+      <label>Move right <span><input type="number" id="adjX" step="0.5" min="-20" max="20"> mm</span></label>
+      <button class="btn primary" id="saveAdj">Save position</button>
+      <button class="btn ghost" id="resetAdj">Reset</button>
     </div>
     <div id="msg"></div>
   </main>
@@ -210,39 +233,68 @@
     upload(p.closest('.card').dataset.screen, e.dataTransfer.files[0]);
   });
 
-  // Printer
+  // Printer: one button per printer, click to choose (saved straight away)
+  const PHOTO_PRINTER = /hiti|dnp|mitsubishi|selphy|kodak|citizen|sinfonia|dye|photo/i;
+  let chosen = '';
   async function loadPrinters() {
-    const sel = $('printer');
-    sel.innerHTML = '<option value="">Loading printers…</option>';
+    $('printer').innerHTML = '<div class="loading">Loading printers…</div>';
     const [list, settings] = await Promise.all([
       fetch('/api/printers').then((r) => r.json()).catch(() => ({ printers: [], default: '' })),
       fetch('/api/print/settings').then((r) => r.json()).catch(() => ({ printer: '' })),
     ]);
-    const opts = [`<option value="">System default${list.default ? ` (${esc(list.default)})` : ''}</option>`]
-      .concat(list.printers.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`));
-    if (settings.printer && !list.printers.includes(settings.printer)) {
-      opts.push(`<option value="${esc(settings.printer)}">${esc(settings.printer)} (not found)</option>`);
-    }
-    sel.innerHTML = opts.join('');
-    sel.value = settings.printer || '';
+    chosen = settings.printer || '';
+    const items = [{ value: '', name: 'System default', sub: list.default ? 'Currently ' + list.default : '' }]
+      .concat(list.printers.map((p) => ({ value: p, name: p, sub: p === list.default ? 'System default printer' : '' })));
+    if (chosen && !list.printers.includes(chosen)) items.push({ value: chosen, name: chosen, sub: 'Not found on the printer computer' });
+    $('printer').innerHTML = items.map((it) => `
+      <button type="button" class="pbtn${it.value === chosen ? ' sel' : ''}" data-value="${esc(it.value)}">
+        <span class="dot"></span>
+        <span class="nm">${esc(it.name)}${it.sub ? '<small>' + esc(it.sub) + '</small>' : ''}</span>
+        ${it.value && PHOTO_PRINTER.test(it.value) ? '<span class="ph">Photo printer</span>' : ''}
+      </button>`).join('');
+
     const h = $('helper');
     h.hidden = !list.helper;
     if (list.helper) {
       h.className = 'helper' + (list.helper.online ? ' on' : '');
       h.innerHTML = list.helper.online
-        ? `<i></i><span>Print helper connected: <b>${esc(list.helper.name)}</b>. These are that computer's printers.</span>`
-        : `<i></i><span><b>Print helper offline.</b> Run <b>Start print helper</b> on the computer the printer is plugged into, then press "Refresh list".</span>`;
+        ? `<i></i><span>Print helper connected: <b>${esc(list.helper.name)}</b>. These are that computer's printers. Click one to use it.</span>`
+        : '<i></i><span><b>Print helper offline.</b> Run <b>Start print helper</b> on the computer the printer is plugged into, then press "Refresh list".</span>';
       if (!list.helper.online) return;
     }
-    if (!list.printers.length) say('No printers found on this computer. Install one, then press "Refresh list".', 'err');
+    if (!list.printers.length) {
+      h.hidden = false; h.className = 'helper';
+      h.innerHTML = '<i></i><span><b>This server has no printers.</b> If the site is hosted online (Render, Hostinger), add the environment variable <b>PRINT_AGENT_KEY</b> on the server, then run <b>Start print helper</b> on the computer the printer is plugged into. Its printers will appear here.</span>';
+    }
   }
   $('refreshPrinters').onclick = loadPrinters;
-  $('savePrinter').onclick = async () => {
+
+  // Print position fine-tune
+  async function loadAdjust() {
+    const s = await fetch('/api/print/settings').then((r) => r.json()).catch(() => ({}));
+    $('adjScale').value = s.scale ?? 100; $('adjX').value = s.offsetX ?? 0; $('adjY').value = s.offsetY ?? 0;
+  }
+  async function saveAdjust(body) {
+    const r = await fetch('/api/print/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const s = await r.json().catch(() => ({}));
+    if (!r.ok) return say('Could not save the print position.', 'err');
+    $('adjScale').value = s.scale; $('adjX').value = s.offsetX; $('adjY').value = s.offsetY;
+    say(`Print position saved: size ${s.scale}%, down ${s.offsetY} mm, right ${s.offsetX} mm.`, 'ok');
+  }
+  $('saveAdj').onclick = () => saveAdjust({ scale: $('adjScale').value, offsetX: $('adjX').value, offsetY: $('adjY').value });
+  $('resetAdj').onclick = () => saveAdjust({ scale: 100, offsetX: 0, offsetY: 0 });
+  loadAdjust();
+  $('printer').addEventListener('click', async (e) => {
+    const b = e.target.closest('.pbtn'); if (!b) return;
+    const value = b.dataset.value;
     const r = await fetch('/api/print/settings', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ printer: $('printer').value }),
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ printer: value }),
     });
-    say(r.ok ? `Prints will go to: ${$('printer').value || 'the system default printer'}` : 'Could not save.', r.ok ? 'ok' : 'err');
-  };
+    if (!r.ok) return say('Could not save the printer.', 'err');
+    chosen = value;
+    document.querySelectorAll('.pbtn').forEach((x) => x.classList.toggle('sel', x.dataset.value === chosen));
+    say('Prints will go to: ' + (value || 'the system default printer'), 'ok');
+  });
 
   // Initial state, then live updates (frames changed elsewhere, new photo for the preview)
   Promise.all([

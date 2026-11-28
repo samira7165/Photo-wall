@@ -558,7 +558,7 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photoId: liveId }),
         });
         const j = await r.json().catch(() => ({}));
-        if (r.ok) sayP(`Screen ${n} sent to ${j.printer}. Screens cleared for the next guest.`, 'ok');
+        if (r.ok) sayP(`Screen ${n} sent to ${j.printer}.`, 'ok');
         else sayP(j.message || 'Printing failed.', 'err');
       } catch { sayP('Network error. Is the server running?', 'err'); }
       b.classList.remove('busy'); b.innerHTML = `${icon('printer')}<span>Print</span>`;

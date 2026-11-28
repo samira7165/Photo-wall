@@ -17,7 +17,16 @@ const isWindows = process.platform === 'win32';
 
 export interface PrintSettings {
   printer: string; // '' = system default printer
+  /** Fine-tune for printers that trim unevenly: size in %, offsets in mm (+ = right / down). */
+  scale: number;
+  offsetX: number;
+  offsetY: number;
 }
+
+const num = (v: unknown, def: number, min: number, max: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+};
 
 const NO_PRINTER_HERE =
   'This server has no printer. Set PRINT_AGENT_KEY on the server and run the print helper ' +
@@ -32,7 +41,7 @@ const NO_PRINTER_HERE =
 @Injectable()
 export class PrintService implements OnModuleInit {
   private readonly logger = new Logger(PrintService.name);
-  private settings: PrintSettings = { printer: '' };
+  private settings: PrintSettings = { printer: '', scale: 100, offsetX: 0, offsetY: 0 };
 
   constructor(
     private readonly frames: FramesService,
@@ -56,7 +65,13 @@ export class PrintService implements OnModuleInit {
   }
 
   async setSettings(s: Partial<PrintSettings>) {
-    this.settings = { ...this.settings, printer: String(s.printer ?? '') };
+    const cur = this.settings;
+    this.settings = {
+      printer: s.printer !== undefined ? String(s.printer) : cur.printer,
+      scale: s.scale !== undefined ? num(s.scale, 100, 80, 120) : cur.scale,
+      offsetX: s.offsetX !== undefined ? num(s.offsetX, 0, -20, 20) : cur.offsetX,
+      offsetY: s.offsetY !== undefined ? num(s.offsetY, 0, -20, 20) : cur.offsetY,
+    };
     await fs.writeFile(SETTINGS_FILE, JSON.stringify(this.settings, null, 2));
     return this.settings;
   }
@@ -116,7 +131,8 @@ export class PrintService implements OnModuleInit {
       throw new Error('Printer offline: the print helper is not connected. Start it on the computer the printer is plugged into.');
     }
     const file = await this.compose(photo, screen);
-    const printer = this.settings.printer;
+    const { printer, scale, offsetX, offsetY } = this.settings;
+    const adjust = { scale: scale ?? 100, offsetX: offsetX ?? 0, offsetY: offsetY ?? 0 };
     let detail = '';
     let usedPrinter = printer || 'default printer';
 
@@ -126,6 +142,7 @@ export class PrintService implements OnModuleInit {
         screen,
         printer,
         filename: basename(file),
+        adjust,
         image: await fs.readFile(file),
       });
       detail = r.detail;
@@ -133,6 +150,7 @@ export class PrintService implements OnModuleInit {
     } else if (isWindows) {
       const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', PS_SCRIPT, '-Path', file];
       if (printer) args.push('-Printer', printer);
+      args.push('-Scale', String(adjust.scale), '-OffsetX', String(adjust.offsetX), '-OffsetY', String(adjust.offsetY));
       try {
         const { stdout } = await run('powershell.exe', args, { timeout: 60000 });
         detail = stdout.trim();

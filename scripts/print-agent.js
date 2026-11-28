@@ -100,10 +100,12 @@ async function listPrinters() {
   }
 }
 
-async function printFile(file, printer) {
+async function printFile(file, printer, adjust = {}) {
   if (isWindows) {
     const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', PS_SCRIPT, '-Path', file];
     if (printer) args.push('-Printer', printer);
+    const n = (v, d) => (Number.isFinite(Number(v)) ? String(Number(v)) : d);
+    args.push('-Scale', n(adjust.scale, '100'), '-OffsetX', n(adjust.offsetX, '0'), '-OffsetY', n(adjust.offsetY, '0'));
     if (DRY_RUN) args.push('-DryRun');
     try {
       const { stdout } = await run('powershell.exe', args);
@@ -160,7 +162,7 @@ async function printFile(file, printer) {
       log(`Printing screen ${job.screen} on ${printer || 'default printer'}…`);
       try {
         fs.writeFileSync(file, Buffer.from(job.image));
-        const detail = await printFile(file, printer);
+        const detail = await printFile(file, printer, job.adjust);
         log(`   ${detail || 'Sent.'}`);
         ack({ ok: true, printer: printer || list.default || 'default printer', detail });
       } catch (e) {
