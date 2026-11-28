@@ -6,9 +6,10 @@ import { HotFolderService } from './hot-folder.service';
 import { FramesService } from './frames.service';
 import { PrintService } from './print.service';
 import { FramesController } from './frames.controller';
+import { AdminAuthController } from '../auth/admin-auth';
 
 @Module({
-  controllers: [PhotosController, FramesController],
+  controllers: [PhotosController, FramesController, AdminAuthController],
   providers: [PhotosService, PhotosGateway, HotFolderService, FramesService, PrintService],
 })
 export class PhotosModule {}

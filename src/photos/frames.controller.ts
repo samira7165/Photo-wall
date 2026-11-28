@@ -8,6 +8,7 @@ import {
   Post,
   Put,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -15,6 +16,7 @@ import { memoryStorage } from 'multer';
 import { FramesService, SCREEN_IDS } from './frames.service';
 import { PhotosService } from './photos.service';
 import { PrintService } from './print.service';
+import { AdminGuard } from '../auth/admin-auth';
 
 function checkScreen(screen: string) {
   if (!SCREEN_IDS.includes(screen)) throw new BadRequestException('Screen must be 1 to 5');
@@ -34,6 +36,7 @@ export class FramesController {
   }
 
   /** multipart/form-data with field `frame` (PNG with a transparent window). */
+  @UseGuards(AdminGuard)
   @Post('frames/:screen')
   @UseInterceptors(
     FileInterceptor('frame', {
@@ -56,6 +59,7 @@ export class FramesController {
     }
   }
 
+  @UseGuards(AdminGuard)
   @Delete('frames/:screen')
   async remove(@Param('screen') screen: string) {
     checkScreen(screen);
@@ -63,16 +67,19 @@ export class FramesController {
     return { ok: true };
   }
 
+  @UseGuards(AdminGuard)
   @Get('printers')
   printers() {
     return this.printer.listPrinters();
   }
 
+  @UseGuards(AdminGuard)
   @Get('print/settings')
   printSettings() {
     return this.printer.getSettings();
   }
 
+  @UseGuards(AdminGuard)
   @Put('print/settings')
   savePrintSettings(@Body() body: { printer?: string }) {
     return this.printer.setSettings(body ?? {});
