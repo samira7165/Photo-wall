@@ -197,7 +197,22 @@
       .panel-head { flex-wrap: wrap; padding: 14px 14px 0; row-gap: 2px; }
       .panel-head .hint { flex-basis: 100%; padding-left: 0; }
       .panel-body { padding: 12px 14px 14px; }
-      #drop { max-height: 62vh; max-height: 62svh; border-radius: 10px; }
+      /* Capture fills the first screen: camera, shutter, "Show on screens" and Upload all visible
+         without scrolling. The camera takes whatever height is left. The next panel's edge peeks
+         in at the bottom, so it is clear the previews are below. */
+      .capture {
+        display: flex; flex-direction: column;
+        height: calc(100vh - 56px - env(safe-area-inset-top) - 12px - 28px);
+        height: calc(100svh - 56px - env(safe-area-inset-top) - 12px - 28px);
+        min-height: 440px;
+      }
+      .capture .panel-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      #drop { flex: 1; min-height: 200px; aspect-ratio: auto; max-height: none; border-radius: 10px; }
+      .capture .bar { flex: none; margin-top: 10px; }
+      .capture .send-wrap { flex: none; margin-top: 10px; }
+      .capture .note { flex: none; margin-top: 8px; }
+      .capture .divider { display: none; }
+      .capture #fileBtn { flex: none; height: 44px; margin-top: 8px; font-size: 14px; }
       #snap { width: 72px; height: 72px; }
       .cam-ctrl { padding: 24px 14px 14px; }
       /* Print tiles: 3 per row so each frame preview is big enough to see */
@@ -251,7 +266,7 @@
   <main>
     <!-- Left: capture -->
     <div class="col">
-      <section class="panel">
+      <section class="panel capture">
         <div class="panel-head"><span class="step">1</span><h2>Capture</h2><span class="hint" id="capHint">Take a photo or upload one</span></div>
         <div class="panel-body">
           <!-- Live camera starts on page load. Drop an image here to upload it instead. -->
