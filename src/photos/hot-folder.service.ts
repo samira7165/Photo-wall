@@ -7,7 +7,7 @@ import { PhotosService } from './photos.service';
 /**
  * DSLR support: point your tethering software (Canon EOS Utility,
  * Nikon Camera Control, digiCamControl, Lightroom tether...) at HOT_FOLDER.
- * Every new JPEG that lands there is shown on the 5 screens automatically.
+ * Every new JPEG that lands there is shown on all screens automatically.
  */
 @Injectable()
 export class HotFolderService implements OnModuleInit, OnModuleDestroy {

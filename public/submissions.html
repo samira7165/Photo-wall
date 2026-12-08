@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d12">
+  <title>XR Interactive – Submissions</title>
+  <link rel="stylesheet" href="/brand.css">
+  <style>
+    :root {
+      --bg: #0b0d12; --panel: #12151c; --panel-2: #191d26; --hover: #20252f; --line: rgba(255,255,255,.08); --line-2: rgba(255,255,255,.14);
+      --text: #e9ebf1; --muted: #8a91a3; --faint: #5d6475; --accent: #003cc7; --accent-hi: #1f56d6; --accent-soft: rgba(0,60,199,.26);
+      --ok: #3ecf8e; --ok-soft: rgba(62,207,142,.12); --err: #ef5f6b; --err-soft: rgba(239,95,107,.12); --radius: 14px;
+      font-family: var(--brand-font);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); }
+    body { min-height: 100vh; font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; }
+    input[type=file] { display: none; }
+    [hidden] { display: none !important; }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 5; min-height: 60px; padding: env(safe-area-inset-top) max(24px, calc((100% - 1240px) / 2 + 24px)) 0;
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(11,13,18,.85); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line);
+    }
+    .brand { font-weight: 700; font-size: 15px; }
+    .brand small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+    .spacer { flex: 1; }
+    .navlink { padding: 8px 12px; border-radius: 9px; color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; }
+    .navlink:hover { color: var(--text); background: var(--panel-2); }
+    .navlink.on { color: var(--text); background: var(--panel-2); }
+
+    main { max-width: 1240px; margin: 0 auto; padding: 24px 24px 40px; }
+    .intro { color: var(--muted); margin: 0 0 20px; max-width: 820px; }
+    .intro b { color: var(--text); font-weight: 600; }
+    h2 { font-size: 14px; margin: 28px 0 12px; }
+    h2:first-of-type { margin-top: 0; }
+
+    .btn {
+      appearance: none; border: 1px solid var(--line-2); background: var(--panel-2); border-radius: 10px;
+      height: 40px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      font-weight: 600; font-size: 13.5px; cursor: pointer; transition: background .15s, opacity .15s; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--hover); }
+    .btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: var(--accent-hi); }
+    .btn.ghost { background: transparent; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .card h3 { margin: 0; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .tag { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; padding: 3px 7px; border-radius: 6px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
+    .tag.on { background: var(--ok-soft); color: var(--ok); }
+    .prev {
+      position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: #000;
+      display: flex; align-items: center; justify-content: center; border: 1.5px dashed var(--line-2);
+    }
+    .prev.over { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+    .prev.has { border-style: solid; border-color: var(--line); }
+    .prev .box { position: relative; overflow: hidden; max-width: 100%; max-height: 100%; }
+    .prev .box img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .prev .box img.ph { object-fit: cover; object-position: center; }
+    .prev .empty { color: var(--faint); font-size: 12.5px; text-align: center; padding: 10px; }
+    .meta { font-size: 12px; color: var(--muted); }
+    .row { display: flex; gap: 8px; }
+    .row .primary { flex: 1; min-width: 0; }
+
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .plist { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; flex: 1 1 100%; }
+    .pbtn { appearance: none; text-align: left; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s; }
+    .pbtn:hover { background: var(--panel-2); }
+    .pbtn .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-2); flex: none; display: grid; place-items: center; }
+    .pbtn.sel { border-color: var(--accent); background: var(--accent-soft); }
+    .pbtn.sel .dot { border-color: var(--accent); }
+    .pbtn.sel .dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-hi); }
+    .pbtn .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .pbtn .nm small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+    .pbtn .ph { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; padding: 2px 7px; border-radius: 6px; background: var(--ok-soft); color: var(--ok); white-space: nowrap; }
+    .plist .loading { color: var(--muted); padding: 6px 2px; }
+
+    .helper { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; font-size: 13px; color: var(--muted); }
+    .helper b { color: var(--text); font-weight: 600; }
+    .helper i { width: 8px; height: 8px; border-radius: 50%; background: var(--err); flex: none; }
+    .helper.on i { background: var(--ok); }
+    .adj { align-items: flex-end; }
+    .adj-help { flex: 1 1 100%; margin: 0 0 2px; color: var(--muted); font-size: 13px; }
+    .adj label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .adj label span { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
+    .adj input { width: 96px; height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
+    .adj input:focus { outline: none; border-color: var(--accent); }
+    /* Photos: each photo in every frame, with download and print */
+    .h2row { display: flex; align-items: center; gap: 10px; margin: 28px 0 12px; }
+    .h2row h2 { margin: 0; }
+    .h2row .count { color: var(--muted); font-size: 12.5px; }
+    .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 14px; }
+    .pcard { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .pcard .phead { display: flex; align-items: center; gap: 10px; }
+    .pcard .phead .when { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; }
+    .pcard .phead .when small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+    .pcard .phead .btn { height: 34px; padding: 0 10px; font-size: 12.5px; }
+    .fset { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+    .fcell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .fmini { position: relative; display: block; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--line); }
+    .fmini img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .fmini img.ph { object-fit: cover; object-position: center; }
+    .fmini .none { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--faint); font-size: 11px; padding: 4px; }
+    .fcell .lbl { font-size: 11.5px; color: var(--muted); text-align: center; }
+    .fcell .acts { display: flex; gap: 4px; }
+    .fcell .acts .btn { flex: 1; height: 30px; padding: 0; border-radius: 8px; }
+    .fcell .acts .btn svg { width: 15px; height: 15px; }
+    .fcell .acts .btn.busy { opacity: .6; pointer-events: none; }
+    .photos .empty { color: var(--muted); padding: 6px 2px; }
+    #more { margin-top: 14px; }
+    #msg {
+      display: none; position: fixed; z-index: 20; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+      max-width: min(560px, calc(100% - 24px)); padding: 10px 14px; border-radius: 10px; font-weight: 600; font-size: 13px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.45); border: 1px solid var(--line-2);
+    }
+    #msg.ok, #msg.err, #msg.info { display: block; }
+    #msg.ok { background: #12261d; color: var(--ok); }
+    #msg.err { background: #2a1519; color: var(--err); }
+    #msg.info { background: var(--panel-2); color: var(--text); }
+
+    @media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 640px) {
+      .topbar { padding-left: 12px; padding-right: 12px; gap: 4px; }
+      .brand small { display: none; }
+      .navlink { padding: 8px; }
+      main { padding: 14px 12px calc(32px + env(safe-area-inset-bottom)); }
+      .intro { font-size: 13px; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .card { padding: 10px; gap: 8px; }
+      .row { flex-direction: column; gap: 6px; }
+      .row .btn, .row .primary { width: 100%; flex: none; }
+      .panel { padding: 12px; }
+      .plist { grid-template-columns: 1fr; }
+      .panel .btn { flex: 1; }
+      .photos { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">XR Interactive<small>Admin</small></div>
+    <div class="spacer"></div>
+    <a class="navlink" href="/admin">Frames &amp; printer</a>
+    <a class="navlink on" href="/submissions">Submissions</a>
+    <a class="navlink" href="/" target="_blank">Capture</a>
+    <a class="navlink" href="/wall" target="_blank">Wall</a>
+    <button class="btn ghost" id="logout" title="Lock the admin page">Log out</button>
+  </header>
+
+  <main>
+    <div class="h2row" style="margin-top:0"><h2>Submissions</h2><span class="count" id="pcount"></span></div>
+    <p class="intro">Every photo taken at the event, shown in each screen's frame. Click a preview to open it full size, or download or print it in any frame.</p>
+    <div class="photos" id="photos"><div class="empty">Loading photos…</div></div>
+    <button class="btn" id="more" hidden>Show more</button>
+    <div id="msg"></div>
+  </main>
+
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+</svg>
+<script>
+  // Session expired or password changed → back to the login page.
+  const _fetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const r = await _fetch(...args);
+    if (r.status === 401) location.replace('/login');
+    return r;
+  };
+  const $ = (id) => document.getElementById(id);
+  $('logout').onclick = async () => { await _fetch('/api/admin/logout', { method: 'POST' }); location.replace('/login'); };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let sayTimer;
+  const say = (t, cls = '') => {
+    $('msg').textContent = t; $('msg').className = cls;
+    clearTimeout(sayTimer);
+    if (cls !== 'info') sayTimer = setTimeout(() => { $('msg').className = ''; }, cls === 'err' ? 8000 : 4000);
+  };
+  // Photo placed in a frame, as a preview: on top inside the photo box for solid frames, behind for see-through ones.
+  const pct = (a, b) => (a / b * 100) + '%';
+  function inFrame(f, url, alt) {
+    const w = f.window;
+    if (!url) return `<img src="${esc(f.url)}" alt="${esc(alt)}">`;
+    const ph = w
+      ? `<img class="ph" loading="lazy" src="${esc(url)}" alt="" style="inset:auto;left:${pct(w.left, f.width)};top:${pct(w.top, f.height)};width:${pct(w.width, f.width)};height:${pct(w.height, f.height)}">`
+      : `<img class="ph" loading="lazy" src="${esc(url)}" alt="">`;
+    const fr = `<img loading="lazy" src="${esc(f.url)}" alt="${esc(alt)}">`;
+    return w ? fr + ph : ph + fr;
+  }
+  let frames = {};
+
+  // ── Photos: every photo in every frame. Download the full-size 1200 × 1800 file or print it. ──
+  let photos = [], shown = 12;
+  const PAGE = 12;
+  const fmtWhen = (iso) => {
+    const d = new Date(iso);
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' +
+      d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  };
+  const SOURCE = { phone: 'Camera', upload: 'Upload', dslr: 'DSLR' };
+  const fileUrl = (id, i) => `/api/photos/${encodeURIComponent(id)}/framed/${i}`;
+
+  function renderPhotos() {
+    const el = $('photos');
+    const nFrames = [1, 2, 3, 4, 5].filter((i) => frames[i]).length;
+    $('pcount').textContent = photos.length ? `${photos.length} photo${photos.length === 1 ? '' : 's'} · full size 1200 × 1800` : '';
+    if (!photos.length) { el.innerHTML = '<div class="empty">No photos yet. Photos taken on the capture page show up here.</div>'; $('more').hidden = true; return; }
+    el.innerHTML = photos.slice(0, shown).map((p) => `
+      <div class="pcard" data-id="${esc(p.id)}">
+        <div class="phead">
+          <div class="when">${esc(fmtWhen(p.createdAt))}<small>${esc(SOURCE[p.source] || p.source)}</small></div>
+          <button class="btn" data-act="all" ${nFrames ? '' : 'disabled'} title="Download this photo in every frame">
+            <svg width="15" height="15"><use href="#i-dl"/></svg><span>All frames</span>
+          </button>
+        </div>
+        <div class="fset">
+          ${[1, 2, 3, 4, 5].map((i) => {
+            const f = frames[i];
+            return `<div class="fcell">
+              ${f
+                ? `<a class="fmini" href="${fileUrl(p.id, i)}?view=1" target="_blank" title="Open full size" style="aspect-ratio:${f.width} / ${f.height}">${inFrame(f, p.url, 'Frame ' + i)}</a>`
+                : '<div class="fmini"><div class="none">No frame</div></div>'}
+              <div class="lbl">Frame ${i}</div>
+              <div class="acts">
+                <button class="btn" data-act="dl" data-screen="${i}" ${f ? '' : 'disabled'} title="Download in frame ${i}" aria-label="Download in frame ${i}"><svg><use href="#i-dl"/></svg></button>
+                <button class="btn" data-act="print" data-screen="${i}" ${f ? '' : 'disabled'} title="Print in frame ${i}" aria-label="Print in frame ${i}"><svg><use href="#i-print"/></svg></button>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`).join('');
+    $('more').hidden = shown >= photos.length;
+    $('more').textContent = `Show more (${photos.length - shown} left)`;
+  }
+
+  function download(id, i) {
+    const a = document.createElement('a');
+    a.href = fileUrl(id, i); a.download = '';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  async function loadPhotos() {
+    photos = await fetch('/api/photos').then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    renderPhotos();
+  }
+
+  $('more').onclick = () => { shown += PAGE; renderPhotos(); };
+  $('photos').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b || b.disabled) return;
+    const id = b.closest('.pcard').dataset.id;
+    const i = b.dataset.screen;
+    if (b.dataset.act === 'dl') { download(id, i); say(`Downloading frame ${i}…`, 'ok'); }
+    if (b.dataset.act === 'all') {
+      const list = [1, 2, 3, 4, 5].filter((n) => frames[n]);
+      say(`Downloading ${list.length} files… (allow multiple downloads if the browser asks)`, 'ok');
+      for (const n of list) { download(id, n); await new Promise((r) => setTimeout(r, 500)); }
+    }
+    if (b.dataset.act === 'print') {
+      b.classList.add('busy');
+      say(`Printing frame ${i}…`, 'info');
+      try {
+        const r = await fetch(`/api/print/${i}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photoId: id }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) say(j.message || 'Printing failed.', 'err');
+        else say(`Sent to ${j.printer || 'the printer'} in frame ${i}.`, 'ok');
+      } catch { say('Printing failed: no connection to the server.', 'err'); }
+      b.classList.remove('busy');
+    }
+  });
+
+  async function upload(i, file) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return say('That is not an image.', 'err');
+    const fd = new FormData(); fd.append('frame', file);
+    say(`Uploading frame for screen ${i}…`, 'info');
+    const r = await fetch(`/api/frames/${i}`, { method: 'POST', body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return say(j.message || 'Upload failed.', 'err');
+    say(`Screen ${i} frame saved (${j.width} × ${j.height}). It is live on screen ${i}.`, 'ok');
+  }
+
+  $('grid').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button'); if (!btn) return;
+    const i = btn.closest('.card').dataset.screen;
+    if (btn.dataset.act === 'up') $('file' + i).click();
+    if (btn.dataset.act === 'rm') {
+      if (!confirm(`Remove the frame from screen ${i}?`)) return;
+      await fetch(`/api/frames/${i}`, { method: 'DELETE' });
+      say(`Screen ${i} frame removed.`, 'ok');
+    }
+  });
+  $('grid').addEventListener('change', (e) => {
+    if (e.target.type !== 'file') return;
+    const i = e.target.closest('.card').dataset.screen;
+    upload(i, e.target.files[0]); e.target.value = '';
+  });
+  // Drag & drop a PNG onto a slot
+  $('grid').addEventListener('dragover', (e) => { const p = e.target.closest('.prev'); if (p) { e.preventDefault(); p.classList.add('over'); } });
+  $('grid').addEventListener('dragleave', (e) => { const p = e.target.closest('.prev'); if (p) p.classList.remove('over'); });
+  $('grid').addEventListener('drop', (e) => {
+    const p = e.target.closest('.prev'); if (!p) return;
+    e.preventDefault(); p.classList.remove('over');
+    upload(p.closest('.card').dataset.screen, e.dataTransfer.files[0]);
+  });
+
+
+  // Load the photos first, on their own: the page never waits on the live-update connection.
+  async function loadAll() {
+    try {
+      const [fr, ph] = await Promise.all([fetch('/api/frames'), fetch('/api/photos')]);
+      if (!fr.ok || !ph.ok) throw new Error();
+      frames = (await fr.json()) || {};
+      photos = (await ph.json()) || [];
+      renderPhotos();
+    } catch {
+      $('photos').innerHTML = '<div class="empty">Could not load the photos. Is the server running? <button class="btn" id="retry">Try again</button></div>';
+      $('retry').onclick = () => { $('photos').innerHTML = '<div class="empty">Loading photos…</div>'; loadAll(); };
+    }
+  }
+  loadAll();
+
+  // Live updates (new photos, deleted photos, changed frames), once socket.io has loaded.
+  function startLive() {
+    const socket = io();
+    socket.on('connect', () => { if (!photos.length) loadAll(); });
+    socket.on('frames', (f) => { frames = f || {}; renderPhotos(); });
+    socket.on('photo', (p) => { if (p && !photos.some((x) => x.id === p.id)) { photos.unshift(p); renderPhotos(); } });
+    socket.on('deleted', ({ id }) => { photos = photos.filter((x) => x.id !== id); renderPhotos(); });
+  }
+</script>
+<script src="/socket.io/socket.io.js" async onload="startLive()"></script>
+</body>
+</html>

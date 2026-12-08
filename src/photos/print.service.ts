@@ -110,19 +110,34 @@ export class PrintService implements OnModuleInit {
     }
   }
 
-  /** Photo cover-fitted into the frame's size, frame on top. Same crop the screen shows. */
-  async compose(photo: Photo, screen: string): Promise<string> {
+  /**
+   * Photo in screen N's frame, as a full-size JPEG (1200 x 1800 for portrait frames).
+   * Solid frame: photo cropped to the frame's photo box and laid on top of it, so the border
+   * stays uncovered. Transparent-window frame: photo fills the frame, frame on top.
+   */
+  async render(photo: Photo, screen: string): Promise<Buffer> {
     const frame = this.frames.get(screen);
     if (!frame) throw new Error(`Screen ${screen} has no frame yet. Upload one on the admin page.`);
 
     const photoPath = join(UPLOAD_DIR, basename(photo.url));
-    const out = join(PRINTS_DIR, `${Date.now()}-screen${screen}-${photo.id.slice(0, 8)}.jpg`);
+    const win = frame.window;
+    if (win) {
+      const pic = await sharp(photoPath)
+        .rotate()
+        .resize(win.width, win.height, { fit: 'cover', position: 'centre' })
+        .toBuffer();
+      return fillEdgeSlivers(
+        sharp(frame.file).composite([{ input: pic, left: win.left, top: win.top }]).flatten({ background: '#ffffff' }),
+      );
+    }
     const bg = await sharp(photoPath).resize(frame.width, frame.height, { fit: 'cover', position: 'centre' }).toBuffer();
-    await sharp(bg)
-      .composite([{ input: frame.file }])
-      .flatten({ background: '#ffffff' })
-      .jpeg({ quality: 95 })
-      .toFile(out);
+    return fillEdgeSlivers(sharp(bg).composite([{ input: frame.file }]).flatten({ background: '#ffffff' }));
+  }
+
+  /** Saves the framed photo in prints/ for the printer. */
+  async compose(photo: Photo, screen: string): Promise<string> {
+    const out = join(PRINTS_DIR, `${Date.now()}-screen${screen}-${photo.id.slice(0, 8)}.jpg`);
+    await fs.writeFile(out, await this.render(photo, screen));
     return out;
   }
 
@@ -171,3 +186,49 @@ export class PrintService implements OnModuleInit {
     return { ok: true, screen, printer: usedPrinter, detail, file: `/prints/${basename(file)}` };
   }
 }
+
+/**
+ * Frame exports often have a hairline of white (1-5 px) outside their coloured edge.
+ * On paper that shows as a white line, and the print's bleed would stretch it further.
+ * Each such sliver is painted with the line of colour just inside it. A design that is
+ * genuinely white at the edge (white for more than a few px) is left as it is.
+ */
+async function fillEdgeSlivers(img: sharp.Sharp): Promise<Buffer> {
+  const { data, info } = await img.removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: W, height: H, channels: C } = info;
+  const MAX = 6;
+  const isWhite = (x: number, y: number) => {
+    const i = (y * W + x) * C;
+    return data[i] > 235 && data[i + 1] > 235 && data[i + 2] > 235;
+  };
+  // Side = how to walk line k (0 = outermost) and its pixels.
+  const sides = [
+    { len: H, at: (k: number, t: number) => [k, t] }, // left
+    { len: H, at: (k: number, t: number) => [W - 1 - k, t] }, // right
+    { len: W, at: (k: number, t: number) => [t, k] }, // top
+    { len: W, at: (k: number, t: number) => [t, H - 1 - k] }, // bottom
+  ];
+  for (const side of sides) {
+    const whiteShare = (k: number) => {
+      let n = 0;
+      for (let t = 0; t < side.len; t++) {
+        const [x, y] = side.at(k, t);
+        if (isWhite(x, y)) n++;
+      }
+      return n / side.len;
+    };
+    let k = 0;
+    while (k < MAX && whiteShare(k) >= 0.9) k++;
+    if (k === 0 || k === MAX || whiteShare(k) >= 0.5) continue;
+    for (let t = 0; t < side.len; t++) {
+      const [sx, sy] = side.at(k, t);
+      const src = (sy * W + sx) * C;
+      for (let j = 0; j < k; j++) {
+        const [dx, dy] = side.at(j, t);
+        data.copy(data, (dy * W + dx) * C, src, src + C);
+      }
+    }
+  }
+  return sharp(data, { raw: { width: W, height: H, channels: C } }).jpeg({ quality: 95 }).toBuffer();
+}
+

@@ -7,7 +7,7 @@ import { Server, Socket } from 'socket.io';
 import { Photo } from './photos.service';
 
 /**
- * Pushes every new photo to all 5 screens at the same moment.
+ * Pushes every new photo to all screens at the same moment.
  * Screens connect with socket.io and listen for the `photo` event.
  */
 @WebSocketGateway({ cors: { origin: '*' } })

@@ -2,7 +2,7 @@
 
 ![Preview](docs/preview.png)
 
-Take a photo with a phone, upload one, or shoot with a DSLR. The photo shows up right away on **5 screens**, and each screen puts it in a **different template**.
+Take a photo with a phone, upload one, or shoot with a DSLR. The photo shows up right away on **4 screens**, and each screen puts it in a **different template**.
 
 | Screen | Template | Look |
 |---|---|---|
@@ -10,7 +10,6 @@ Take a photo with a phone, upload one, or shoot with a DSLR. The photo shows up 
 | 2 | `magazine` | Full-bleed cover with masthead, cover lines and barcode |
 | 3 | `polaroid` | Tilted instant photo with tape and a handwritten caption |
 | 4 | `neon`     | Dark stage with a glowing, spinning border |
-| 5 | `ticket`   | Boarding pass with passenger fields and barcode stub |
 
 All text and colours are placeholders ("YOUR BRAND"). No client branding is included.
 
@@ -26,14 +25,14 @@ When it starts, the terminal prints links using your computer's Wi-Fi IP, for ex
 
 ```
 Capture / upload : http://192.168.0.10:3000/
-Preview all 5    : http://192.168.0.10:3000/wall.html
-Screen 1..5      : http://192.168.0.10:3000/screen.html?id=1 ... id=5
+Preview all 4    : http://192.168.0.10:3000/wall.html
+Screen 1..4      : http://192.168.0.10:3000/screen.html?id=1 ... id=4
 ```
 
 ## Event setup
 
 1. **Server laptop**: run the app. Keep everything on the same Wi-Fi or router.
-2. **5 screens**: on each screen's PC, mini-PC or smart-TV browser, open `screen.html?id=1` through `id=5`. Click once to go full screen. The templates are portrait (9:16), so mount the TVs vertically. On a landscape display the template is letterboxed.
+2. **4 screens**: on each screen's PC, mini-PC or smart-TV browser, open `screen.html?id=1` through `id=4`. Click once to go full screen. The templates are portrait (9:16), so mount the TVs vertically. On a landscape display the template is letterboxed.
    - Tip: Chrome kiosk mode → `chrome --kiosk "http://SERVER-IP:3000/screen.html?id=3"`
    - One PC driving several monitors: open one kiosk window per monitor with `--window-position`.
 3. **Phone**: open `http://SERVER-IP:3000/` → **Take photo** (opens the camera) → **Show on screens**.
@@ -47,7 +46,7 @@ From the capture page you can also tap any **recent photo** to put it back on th
 
 1. Open **`http://SERVER-IP:3000/admin`**. Upload one frame per screen: a **PNG with a transparent window** where the photo goes. Prints are always **1200 × 1800 px (4×6" at 300 dpi)**, so design frames at exactly that size; other sizes are resized and cropped to fit, and a landscape frame becomes 1800 × 1200. The print picks the printer's 4×6" paper by size (on the HiTi P525L that is "6x4 / 152x100mm", which includes bleed), skips split and combo media, and fills the sheet edge to edge. Dye-sub printers like the HiTi are always borderless; on an inkjet, turn on borderless in the printer's Windows settings. The frame shows on that screen right away. A screen with no frame keeps its built-in template.
 2. On the same page, pick the printer (**HiTi P525** for the photo printer, or leave it on the system default) and press **Save printer**. To check which paper a printer would use without printing: `powershell -ExecutionPolicy Bypass -File scripts\print-image.ps1 -Path frames\screen-1.png -Printer "HiTi P525" -DryRun`.
-3. On the capture page, the **Print 1–5** buttons print the live photo inside that screen's frame. Printing runs on the server laptop with no print dialog. The buttons are not shown on the screens.
+3. On the capture page, the **Print 1–4** buttons print the live photo inside that screen's frame. Printing runs on the server laptop with no print dialog. The buttons are not shown on the screens.
 
 The photo is cropped to fill the frame, the same way on screen and on paper. Each printed image is also saved in `prints/`.
 
@@ -85,7 +84,7 @@ DSLR → hotfolder ──(chokidar)──────┤
                                    ▼
                      PhotosService (sharp: fix rotation, resize to 1800px, save JPEG)
                                    │
-                          PhotosGateway (socket.io) ── emit "photo" ──► Screens 1–5
+                          PhotosGateway (socket.io) ── emit "photo" ──► Screens 1–4
 ```
 
 - `src/photos/photos.controller.ts`: REST API (upload, list, re-show, clear, config)
@@ -107,6 +106,6 @@ DSLR → hotfolder ──(chokidar)──────┤
 
 ## Notes
 
-- Big DSLR files are resized on the server, so the screens load the photo instantly and all five change at the same moment.
+- Big DSLR files are resized on the server, so the screens load the photo instantly and all four change at the same moment.
 - Fonts (Anton, Caveat, Inter, all SIL Open Font License) are bundled in `public/fonts`, so it works with **no internet**.
 - There's no login. Run it on a private event network, not the public internet.

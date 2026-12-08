@@ -4,22 +4,26 @@ import {
   Controller,
   Delete,
   Get,
+  NotFoundException,
   Param,
   Post,
   Put,
+  Query,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
+import type { Response } from 'express';
 import { FramesService, SCREEN_IDS } from './frames.service';
 import { PhotosService } from './photos.service';
 import { PrintService } from './print.service';
 import { AdminGuard } from '../auth/admin-auth';
 
 function checkScreen(screen: string) {
-  if (!SCREEN_IDS.includes(screen)) throw new BadRequestException('Screen must be 1 to 5');
+  if (!SCREEN_IDS.includes(screen)) throw new BadRequestException(`Screen must be 1 to ${SCREEN_IDS.length}`);
 }
 
 @Controller('api')
@@ -53,7 +57,7 @@ export class FramesController {
     if (!file) throw new BadRequestException('No frame received (field name must be "frame")');
     try {
       const f = await this.frames.save(screen, file.buffer);
-      return { url: f.url, width: f.width, height: f.height };
+      return { url: f.url, width: f.width, height: f.height, window: f.window ?? null };
     } catch {
       throw new BadRequestException('Could not read that image. Use a PNG.');
     }
@@ -89,6 +93,37 @@ export class FramesController {
   @Put('print/settings')
   savePrintSettings(@Body() body: { printer?: string }) {
     return this.printer.setSettings(body ?? {});
+  }
+
+  /**
+   * Admin: a photo in screen N's frame, full size, made on request (nothing extra is stored).
+   * Downloads as a file; add ?view=1 to open it in the browser instead.
+   */
+  @UseGuards(AdminGuard)
+  @Get('photos/:id/framed/:screen')
+  async framed(
+    @Param('id') id: string,
+    @Param('screen') screen: string,
+    @Query('view') view: string | undefined,
+    @Res() res: Response,
+  ) {
+    checkScreen(screen);
+    const photo = this.photos.get(id);
+    if (!photo) throw new NotFoundException('That photo no longer exists.');
+    let jpg: Buffer;
+    try {
+      jpg = await this.printer.render(photo, screen);
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+    const stamp = photo.createdAt.slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+    const name = `photo-${stamp}-${photo.id.slice(0, 8)}-frame${screen}.jpg`;
+    res.set({
+      'Content-Type': 'image/jpeg',
+      'Content-Disposition': `${view ? 'inline' : 'attachment'}; filename="${name}"`,
+      'Cache-Control': 'no-store',
+    });
+    res.send(jpg);
   }
 
   /** Print the live photo (or `photoId`) inside screen N's frame. The photo stays on the screens. */

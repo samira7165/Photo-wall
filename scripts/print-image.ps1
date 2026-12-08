@@ -8,7 +8,8 @@
 #   switch, which dye-sub drivers handle inconsistently.
 # - Puts the whole image on the real 4x6" sheet. Dye-sub drivers (HiTi) use a slightly bigger
 #   page (6.15 x 4.13") and trim the edge off; the image is drawn at exactly 4x6 in the middle,
-#   and the extra edge is filled with an enlarged copy so no white lines show after trimming.
+#   and the extra edge is filled by stretching the image's outermost pixels outward (bleed), so
+#   wherever the printer cuts, the edge colour simply continues: no white lines, no second copy.
 # - -Scale (percent) and -OffsetX / -OffsetY (mm, + = right / down) fine-tune the position
 #   for a printer that trims unevenly. Set them on the admin page.
 #
@@ -51,7 +52,7 @@ try {
       }
     } catch { }
   }
-  if ($problem -and -not $DryRun) { throw $problem }
+  if ($problem -and -not $DryRun -and -not $PreviewPng) { throw $problem }
   $doc.DocumentName = 'Photo Wall'
   $doc.PrintController = New-Object System.Drawing.Printing.StandardPrintController  # no "Printing..." popup
 
@@ -92,16 +93,38 @@ try {
   if ($rotated) { $ox = -$OffsetY * $mm; $oy = $OffsetX * $mm } else { $ox = $OffsetX * $mm; $oy = $OffsetY * $mm }
   $sizeFactor = [Math]::Max(0.5, [Math]::Min(1.5, $Scale / 100))
 
+  # Copy of the image with its outermost row/column of pixels repeated $pad px outward on every side.
+  function New-Bled($pad) {
+    $W = $img.Width; $H = $img.Height
+    $b = New-Object System.Drawing.Bitmap ($W + 2 * $pad), ($H + 2 * $pad)
+    $b.SetResolution($img.HorizontalResolution, $img.VerticalResolution)
+    $bg = [System.Drawing.Graphics]::FromImage($b)
+    $bg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+    $bg.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+    $ia = New-Object System.Drawing.Imaging.ImageAttributes
+    $ia.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)  # no transparent fringe at the edges
+    $px = [System.Drawing.GraphicsUnit]::Pixel
+    $R = { param($x, $y, $w, $h) New-Object System.Drawing.Rectangle $x, $y, $w, $h }
+    $bg.DrawImage($img, (& $R $pad $pad $W $H), 0, 0, $W, $H, $px, $ia)                       # image
+    $bg.DrawImage($img, (& $R 0 $pad $pad $H), 0, 0, 1, $H, $px, $ia)                          # left
+    $bg.DrawImage($img, (& $R ($pad + $W) $pad $pad $H), ($W - 1), 0, 1, $H, $px, $ia)        # right
+    $bg.DrawImage($img, (& $R $pad 0 $W $pad), 0, 0, $W, 1, $px, $ia)                          # top
+    $bg.DrawImage($img, (& $R $pad ($pad + $H) $W $pad), 0, ($H - 1), $W, 1, $px, $ia)        # bottom
+    $bg.DrawImage($img, (& $R 0 0 $pad $pad), 0, 0, 1, 1, $px, $ia)                            # corners
+    $bg.DrawImage($img, (& $R ($pad + $W) 0 $pad $pad), ($W - 1), 0, 1, 1, $px, $ia)
+    $bg.DrawImage($img, (& $R 0 ($pad + $H) $pad $pad), 0, ($H - 1), 1, 1, $px, $ia)
+    $bg.DrawImage($img, (& $R ($pad + $W) ($pad + $H) $pad $pad), ($W - 1), ($H - 1), 1, 1, $px, $ia)
+    $bg.Dispose(); $ia.Dispose()
+    return $b
+  }
+
   # Draws the sheet. Units are 1/100 inch; $hx/$hy = hard margin (0 on dye-sub printers),
   # because the Graphics origin is the printable corner.
   function Draw-Sheet($g, $page, $hx, $hy) {
     $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-    # 1) Bleed: cover the whole driver page so trimmed edges never show white.
-    $s0 = [Math]::Max($page.Width / $img.Width, $page.Height / $img.Height)
-    $w0 = $img.Width * $s0; $h0 = $img.Height * $s0
-    $g.DrawImage($img, [single](($page.Width - $w0) / 2 - $hx), [single](($page.Height - $h0) / 2 - $hy), [single]$w0, [single]$h0)
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
 
-    # 2) The image itself at exactly 4x6" (the real sheet), centred, plus the fine-tune.
+    # The image itself at exactly 4x6" (the real sheet), centred, plus the fine-tune.
     if ($paper) {
       $tw = if ($page.Width -gt $page.Height) { 600 } else { 400 }
       $th = if ($page.Width -gt $page.Height) { 400 } else { 600 }
@@ -111,7 +134,16 @@ try {
     $w1 = $img.Width * $s1; $h1 = $img.Height * $s1
     $x1 = ($page.Width - $w1) / 2 - $hx + $ox
     $y1 = ($page.Height - $h1) / 2 - $hy + $oy
-    $g.DrawImage($img, [single]$x1, [single]$y1, [single]$w1, [single]$h1)
+
+    # Bleed: how far the page reaches past the image on its widest side, in image pixels.
+    $reach = [Math]::Max([Math]::Max($x1 + $hx, ($page.Width - $hx) - ($x1 + $w1)),
+                         [Math]::Max($y1 + $hy, ($page.Height - $hy) - ($y1 + $h1)))
+    $pad = [int][Math]::Ceiling([Math]::Max(0, $reach) / $s1) + 4
+    $bled = New-Bled $pad
+    try {
+      $g.DrawImage($bled, [single]($x1 - $pad * $s1), [single]($y1 - $pad * $s1),
+                   [single]($bled.Width * $s1), [single]($bled.Height * $s1))
+    } finally { $bled.Dispose() }
   }
 
   # -PreviewPng: render the exact sheet (300 dpi) to a file instead of printing.

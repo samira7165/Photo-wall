@@ -4,24 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Photo Wall – All 5 screens</title>
+  <link rel="stylesheet" href="/brand.css">
   <style>
     html, body { margin: 0; height: 100%; }
     body {
-      background: radial-gradient(circle at 50% 30%, #2a1f7a, #0c0a24);
+      background: var(--brand-bg);
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
-      font-family: system-ui, sans-serif; color: #fff;
+      font-family: var(--brand-font); color: #fff;
     }
     .row { display: flex; gap: 2.2vw; align-items: center; justify-content: center; width: 100%; padding: 0 2vw; box-sizing: border-box; }
     .cell { display: flex; flex-direction: column; align-items: center; gap: 8px; }
     iframe {
-      border: 0; display: block; background: #000; border-radius: 6px;
-      height: min(78vh, (96vw - 8.8vw) / 5 * 16 / 9); aspect-ratio: 9 / 16;
+      border: 0; display: block; background: #fff; border-radius: 6px;
+      /* Same shape as the frames: 1200 x 1800 (2:3) */
+      height: min(78vh, (96vw - 8.8vw) / 5 * 3 / 2); aspect-ratio: 2 / 3;
       box-shadow: 0 10px 40px rgba(0,0,0,.5);
     }
     .cell a { color: #bbb; font-size: 13px; text-decoration: none; }
     .cell a:hover { color: #fff; }
     .top { font-size: 14px; color: #bbb; }
-    .top a { color: #ffd23f; }
+    .top a { color: var(--gold); }
     /* Phones / narrow windows: 2 screens per row, page scrolls */
     @media (max-width: 760px), (orientation: portrait) and (max-width: 1024px) {
       html, body { height: auto; min-height: 100%; }
@@ -34,7 +36,6 @@
   </style>
 </head>
 <body>
-  <div class="top">Preview of all 5 screens · <a href="/" target="_blank">open the capture page</a></div>
   <div class="row" id="row"></div>
   <script>
     const row = document.getElementById('row');

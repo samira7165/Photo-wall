@@ -5,15 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0d12">
   <title>XR Interactive – Capture</title>
+  <link rel="stylesheet" href="/brand.css">
   <style>
     :root {
       --bg: #0b0d12; --panel: #12151c; --panel-2: #191d26; --hover: #20252f;
       --line: rgba(255,255,255,.08); --line-2: rgba(255,255,255,.14);
       --text: #e9ebf1; --muted: #8a91a3; --faint: #5d6476;
-      --accent: #6c5cf6; --accent-hi: #7d6ff8; --accent-soft: rgba(108,92,246,.14);
+      --accent: #003cc7; --accent-hi: #1f56d6; --accent-soft: rgba(0,60,199,.22);
       --ok: #33c47a; --ok-soft: rgba(51,196,122,.12); --err: #ef5f6b; --err-soft: rgba(239,95,107,.12);
       --radius: 14px;
-      font-family: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif;
+      font-family: var(--brand-font);
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; background: var(--bg); color: var(--text); }
@@ -535,8 +536,13 @@
     function renderTiles() {
       $('pbtns').innerHTML = [1,2,3,4,5].map(i => {
         const f = frames[i];
+        // Solid frame: photo sits on top, inside its photo box. See-through frame: photo behind.
+        const w = f && f.window;
+        const ph = !f || !live ? '' : w
+          ? `<img class="ph" src="${esc(live.url)}" alt="" style="inset:auto;left:${w.left / f.width * 100}%;top:${w.top / f.height * 100}%;width:${w.width / f.width * 100}%;height:${w.height / f.height * 100}%">`
+          : `<img class="ph" src="${esc(live.url)}" alt="">`;
         const mini = f
-          ? `${live ? `<img class="ph" src="${esc(live.url)}" alt="">` : ''}<img src="${esc(f.url)}" alt="Frame ${i}">`
+          ? (w ? `<img src="${esc(f.url)}" alt="Frame ${i}">${ph}` : `${ph}<img src="${esc(f.url)}" alt="Frame ${i}">`)
           : `<div class="none">No frame</div>`;
         const title = !f ? `Screen ${i} has no frame yet. Upload one on the admin page.`
                     : !printer.online ? 'Printer offline: start the print helper on the printer computer'

@@ -1,0 +1,18 @@
+/* Brand: Visa Dialect + colours from the "Digital content" artwork.
+   The font ships in one weight (Medium). Declared for every weight so the browser
+   uses it as-is everywhere and never fakes a bold. */
+@font-face {
+  font-family: 'Visa Dialect';
+  src: url('/fonts/VisaDialect-Medium.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --brand-font: 'Visa Dialect', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif;
+  --visa-blue: #314ca1;   /* VISA logo + headlines */
+  --royal-blue: #003cc7;  /* Leadership Conclave background */
+  --border-blue: #0757a5; /* photo box border + waves */
+  --gold: #f5be1b;        /* accent */
+  --brand-bg: radial-gradient(circle at 50% 30%, #0757a5 0%, #003cc7 45%, #002580 100%);
+}

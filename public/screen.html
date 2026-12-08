@@ -4,15 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Photo Wall – Screen</title>
+  <link rel="stylesheet" href="/brand.css">
   <link rel="stylesheet" href="/templates.css">
   <style>
     html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
     body { display: flex; align-items: center; justify-content: center; cursor: none; }
     /* Fill a portrait screen; letterbox on anything else */
     #stage { height: min(100vh, 100vw * 16 / 9); }
+    /* Uploaded frame: the stage takes the frame's own shape (1200x1800 = 2:3) and fills the
+       screen; any space left around it uses the same background as the wall page. */
+    body.framed { background: var(--brand-bg); }
+    body.framed #stage { aspect-ratio: var(--fw) / var(--fh); height: min(100vh, 100vw * var(--fh) / var(--fw)); background: #fff; }
     #hint {
       position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
-      font: 600 13px system-ui; color: #fff; background: rgba(0,0,0,.6);
+      font: 600 13px var(--brand-font); color: #fff; background: rgba(0,0,0,.6);
       padding: 6px 12px; border-radius: 20px; transition: opacity .6s; cursor: default;
     }
     #status { position: fixed; top: 10px; right: 10px; width: 10px; height: 10px; border-radius: 50%; background: #e33; }
@@ -38,6 +43,9 @@
     function draw(url, animate) {
       currentUrl = url;
       const go = () => {
+        const f = frames[id];
+        document.body.classList.toggle('framed', !!f);
+        if (f) { stage.style.setProperty('--fw', f.width); stage.style.setProperty('--fh', f.height); }
         stage.classList.remove('enter');
         PhotoWall.render(stage, id, cfg, url, frames);
         if (animate) { void stage.offsetWidth; stage.classList.add('enter'); }
@@ -54,6 +62,12 @@
         fetch('/api/config').then(r => r.json()),
         fetch('/api/frames').then(r => r.json()).catch(() => ({})),
       ]);
+      if (!Object.prototype.hasOwnProperty.call(cfg.screens, id)) {
+        status.remove();
+        stage.textContent = 'Screen unavailable. Choose a screen from the wall preview.';
+        stage.style.color = '#fff';
+        return;
+      }
       draw(null, false);
 
       const socket = io();

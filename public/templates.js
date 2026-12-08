@@ -107,11 +107,17 @@
      With no photo (after a print or Clear) only the empty frame shows. */
   const framed = (url, frame) => {
     const w = Number(frame.width) || 9, h = Number(frame.height) || 16;
+    const win = frame.window;
+    // Solid frame: photo cropped into the frame's photo box, on top, border left uncovered.
+    const photo = !url ? '' : win
+      ? `<img class="photo in-window" src="${esc(url)}" alt="" style="left:${(win.left / w) * 100}%;top:${(win.top / h) * 100}%;width:${(win.width / w) * 100}%;height:${(win.height / h) * 100}%">`
+      : `<img class="photo" src="${esc(url)}" alt="">`;
     return `
       <div class="t-frame">
         <div class="fbox" style="aspect-ratio:${w} / ${h};width:min(100cqw, 100cqh * ${w} / ${h})">
-          ${url ? `<img class="photo" src="${esc(url)}" alt="">` : ''}
+          ${win ? '' : photo}
           <img class="overlay" src="${esc(frame.url)}" alt="">
+          ${win ? photo : ''}
         </div>
       </div>`;
   };

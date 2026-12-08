@@ -4,6 +4,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { networkInterfaces } from 'os';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
+import { SCREEN_IDS } from './photos/frames.service';
 import { isAdmin } from './auth/admin-auth';
 
 async function bootstrap() {
@@ -12,7 +13,7 @@ async function bootstrap() {
   app.set('trust proxy', 1); // correct https detection behind Render / other proxies
 
   // Admin page needs the password; send visitors to /login first.
-  app.use(['/admin', '/admin.html'], (req: Request, res: Response, next: NextFunction) =>
+  app.use(['/admin', '/admin.html', '/submissions', '/submissions.html'], (req: Request, res: Response, next: NextFunction) =>
     isAdmin(req) ? next() : res.redirect('/login'),
   );
   // Already logged in? Skip the login page.
@@ -33,8 +34,8 @@ async function bootstrap() {
   console.log('\n📸  Photo Wall is running');
   console.log(`   Capture / upload : http://${host}:${port}/`);
   console.log(`   Admin (frames)   : http://${host}:${port}/admin`);
-  console.log(`   Preview all 5    : http://${host}:${port}/wall`);
-  for (let i = 1; i <= 5; i++) {
+  console.log(`   Preview all ${SCREEN_IDS.length}    : http://${host}:${port}/wall`);
+  for (const i of SCREEN_IDS) {
     console.log(`   Screen ${i}         : http://${host}:${port}/screen?id=${i}`);
   }
   console.log('');

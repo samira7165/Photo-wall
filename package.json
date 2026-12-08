@@ -1,7 +1,7 @@
 {
   "name": "photo-wall",
   "version": "1.0.0",
-  "description": "Snap or upload one photo and show it on 5 screens, each with its own poster template.",
+  "description": "Snap or upload one photo and show it on 4 screens, each with its own poster template.",
   "private": true,
   "scripts": {
     "build": "nest build",
