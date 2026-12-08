@@ -245,6 +245,41 @@
 
   function renderAll() { [1, 2, 3, 4, 5].forEach(renderSlot); }
 
+  async function upload(i, file) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return say('That is not an image.', 'err');
+    const fd = new FormData(); fd.append('frame', file);
+    say(`Uploading frame for screen ${i}…`, 'info');
+    const r = await fetch(`/api/frames/${i}`, { method: 'POST', body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return say(j.message || 'Upload failed.', 'err');
+    say(`Screen ${i} frame saved (${j.width} × ${j.height}). It is live on screen ${i}.`, 'ok');
+  }
+
+  $('grid').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button'); if (!btn) return;
+    const i = btn.closest('.card').dataset.screen;
+    if (btn.dataset.act === 'up') $('file' + i).click();
+    if (btn.dataset.act === 'rm') {
+      if (!confirm(`Remove the frame from screen ${i}?`)) return;
+      await fetch(`/api/frames/${i}`, { method: 'DELETE' });
+      say(`Screen ${i} frame removed.`, 'ok');
+    }
+  });
+  $('grid').addEventListener('change', (e) => {
+    if (e.target.type !== 'file') return;
+    const i = e.target.closest('.card').dataset.screen;
+    upload(i, e.target.files[0]); e.target.value = '';
+  });
+  // Drag & drop a PNG onto a slot
+  $('grid').addEventListener('dragover', (e) => { const p = e.target.closest('.prev'); if (p) { e.preventDefault(); p.classList.add('over'); } });
+  $('grid').addEventListener('dragleave', (e) => { const p = e.target.closest('.prev'); if (p) p.classList.remove('over'); });
+  $('grid').addEventListener('drop', (e) => {
+    const p = e.target.closest('.prev'); if (!p) return;
+    e.preventDefault(); p.classList.remove('over');
+    upload(p.closest('.card').dataset.screen, e.dataTransfer.files[0]);
+  });
+
   // Printer: one button per printer, click to choose (saved straight away)
   const PHOTO_PRINTER = /hiti|dnp|mitsubishi|selphy|kodak|citizen|sinfonia|dye|photo/i;
   let chosen = '';
