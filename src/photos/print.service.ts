@@ -5,6 +5,7 @@ import { basename, join } from 'path';
 import { promisify } from 'util';
 import sharp from 'sharp';
 import { FramesService } from './frames.service';
+import { fixEdgeSlivers } from './edges';
 import { Photo, UPLOAD_DIR } from './photos.service';
 import { PhotosGateway } from './photos.gateway';
 import { PrintAgentGateway, agentMode } from './print-agent.gateway';
@@ -187,48 +188,11 @@ export class PrintService implements OnModuleInit {
   }
 }
 
-/**
- * Frame exports often have a hairline of white (1-5 px) outside their coloured edge.
- * On paper that shows as a white line, and the print's bleed would stretch it further.
- * Each such sliver is painted with the line of colour just inside it. A design that is
- * genuinely white at the edge (white for more than a few px) is left as it is.
- */
+/** Final print image: thin white slivers at the edge painted over, as JPEG. */
 async function fillEdgeSlivers(img: sharp.Sharp): Promise<Buffer> {
   const { data, info } = await img.removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { width: W, height: H, channels: C } = info;
-  const MAX = 6;
-  const isWhite = (x: number, y: number) => {
-    const i = (y * W + x) * C;
-    return data[i] > 235 && data[i + 1] > 235 && data[i + 2] > 235;
-  };
-  // Side = how to walk line k (0 = outermost) and its pixels.
-  const sides = [
-    { len: H, at: (k: number, t: number) => [k, t] }, // left
-    { len: H, at: (k: number, t: number) => [W - 1 - k, t] }, // right
-    { len: W, at: (k: number, t: number) => [t, k] }, // top
-    { len: W, at: (k: number, t: number) => [t, H - 1 - k] }, // bottom
-  ];
-  for (const side of sides) {
-    const whiteShare = (k: number) => {
-      let n = 0;
-      for (let t = 0; t < side.len; t++) {
-        const [x, y] = side.at(k, t);
-        if (isWhite(x, y)) n++;
-      }
-      return n / side.len;
-    };
-    let k = 0;
-    while (k < MAX && whiteShare(k) >= 0.9) k++;
-    if (k === 0 || k === MAX || whiteShare(k) >= 0.5) continue;
-    for (let t = 0; t < side.len; t++) {
-      const [sx, sy] = side.at(k, t);
-      const src = (sy * W + sx) * C;
-      for (let j = 0; j < k; j++) {
-        const [dx, dy] = side.at(j, t);
-        data.copy(data, (dy * W + dx) * C, src, src + C);
-      }
-    }
-  }
-  return sharp(data, { raw: { width: W, height: H, channels: C } }).jpeg({ quality: 95 }).toBuffer();
+  fixEdgeSlivers(data, info.width, info.height, info.channels);
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
+    .jpeg({ quality: 95 })
+    .toBuffer();
 }
-

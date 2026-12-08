@@ -3,6 +3,7 @@ import { promises as fs, existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import sharp from 'sharp';
 import { PhotosGateway } from './photos.gateway';
+import { fixEdgeSlivers } from './edges';
 
 export interface Frame {
   screen: string;
@@ -52,8 +53,14 @@ export class FramesService implements OnModuleInit {
     } catch {
       this.frames = {};
     }
-    // Frames uploaded before photo-window detection: measure them once.
     let changed = false;
+    // Frames saved before the edge clean-up: paint over white slivers at their edges.
+    for (const f of Object.values(this.frames)) {
+      if (!existsSync(f.file) || !(await cleanEdges(f.file))) continue;
+      f.url = f.url.replace(/\?v=\d+$/, '') + `?v=${Date.now()}`; // screens fetch the fixed file
+      changed = true;
+    }
+    // Frames uploaded before photo-window detection: measure them once.
     for (const f of Object.values(this.frames)) {
       if (f.window !== undefined || !existsSync(f.file)) continue;
       f.window = await detectWindow(await fs.readFile(f.file));
@@ -92,6 +99,7 @@ export class FramesService implements OnModuleInit {
       })
       .png()
       .toFile(file);
+    await cleanEdges(file);
 
     const frame: Frame = {
       screen,
@@ -180,3 +188,12 @@ export async function detectWindow(png: Buffer): Promise<PhotoWindow | null> {
   }
   return { left, top, width: w, height: h };
 }
+
+/** Paints over white slivers at a frame's edges, in place. True if the file changed. */
+async function cleanEdges(file: string): Promise<boolean> {
+  const { data, info } = await sharp(await fs.readFile(file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  if (!fixEdgeSlivers(data, info.width, info.height, info.channels)) return false;
+  await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } }).png().toFile(file);
+  return true;
+}
+
