@@ -7,3 +7,5 @@ frames/
 prints/
 config/print.json
 print-agent.config.json
+build/
+release/

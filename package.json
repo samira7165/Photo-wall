@@ -8,7 +8,8 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
-    "print-agent": "node scripts/print-agent.js"
+    "print-agent": "node scripts/print-agent.js",
+    "build:helper": "node scripts/build-helper.js"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",
@@ -29,6 +30,8 @@
     "@types/express": "^4.17.21",
     "@types/multer": "^1.4.12",
     "@types/node": "^20.17.10",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
     "typescript": "^5.7.2"
   }
 }

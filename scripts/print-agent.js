@@ -10,6 +10,9 @@
  *   npm run print-agent -- --server https://photowall.example.com --key YOUR_KEY [--printer "HiTi P525"]
  *   npm run print-agent -- --dry-run       (test: receives jobs and picks the paper, but prints nothing)
  *
+ * Or, on a computer without this project: double-click "XR Print Helper.exe"
+ * (built with `npm run build:helper`; needs nothing installed).
+ *
  * Settings are saved in print-agent.config.json next to package.json.
  * The key must match PRINT_AGENT_KEY on the server.
  */
@@ -20,10 +23,15 @@ const path = require('path');
 const readline = require('readline');
 const { io } = require('socket.io-client');
 
-const ROOT = path.join(__dirname, '..');
+// Packaged as a single .exe? Then settings live next to the .exe and the print script is inside it.
+let sea = null;
+try { sea = require('node:sea'); } catch { /* older Node: not packaged */ }
+const PACKAGED = !!(sea && sea.isSea && sea.isSea());
+
+const ROOT = PACKAGED ? path.dirname(process.execPath) : path.join(__dirname, '..');
 const CONFIG_FILE = path.join(ROOT, 'print-agent.config.json');
-const PS_SCRIPT = path.join(__dirname, 'print-image.ps1');
 const JOB_DIR = path.join(os.tmpdir(), 'xr-print-helper');
+const PS_SCRIPT = PACKAGED ? path.join(JOB_DIR, 'print-image.ps1') : path.join(__dirname, 'print-image.ps1');
 const isWindows = process.platform === 'win32';
 const DRY_RUN = process.argv.includes('--dry-run');
 
@@ -68,7 +76,7 @@ async function loadConfig() {
   cfg.server = String(cfg.server || '').replace(/\/+$/, '');
   if (!/^https?:\/\//.test(cfg.server)) cfg.server = 'https://' + cfg.server;
   cfg.name = cfg.name || os.hostname();
-  if (!cfg.key) { console.error('A key is required.'); process.exit(1); }
+  if (!cfg.key) await fatal('A key is required.');
   if (changed) {
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2));
     log(`Saved settings to ${path.basename(CONFIG_FILE)}`);
@@ -120,14 +128,28 @@ async function printFile(file, printer, adjust = {}) {
   return `Sent to ${printer || 'default printer'}`;
 }
 
+/** Stop with a message. A double-clicked .exe would close its window at once, so wait for Enter. */
+async function fatal(msg) {
+  console.error('');
+  console.error(`❌ ${msg}`);
+  if (PACKAGED) {
+    console.error('');
+    await ask('Press Enter to close.');
+  }
+  process.exit(1);
+}
+
 // ── Main ──────────────────────────────────────────────────
 (async () => {
   const cfg = await loadConfig();
   fs.mkdirSync(JOB_DIR, { recursive: true });
+  // Packaged: unpack the print script from the .exe (refreshed every start, so it matches the .exe).
+  if (PACKAGED) fs.writeFileSync(PS_SCRIPT, sea.getAsset('print-image.ps1', 'utf8'));
   const list = await listPrinters();
 
   console.log('\n🖨️  XR Interactive print helper');
   console.log(`   Website  : ${cfg.server}`);
+  console.log(`   Settings : ${CONFIG_FILE}   (delete this file to change the website or key)`);
   console.log(`   Printer  : ${cfg.printer || '(chosen on the admin page)'}${list.default ? `   · system default: ${list.default}` : ''}`);
   console.log(`   Printers : ${list.printers.join(', ') || 'none found'}`);
   if (DRY_RUN) console.log('   DRY RUN  : jobs are received but nothing is printed');
@@ -173,4 +195,4 @@ async function printFile(file, printer, adjust = {}) {
       }
     });
   });
-})();
+})().catch((e) => fatal(e && e.message ? e.message : String(e)));
