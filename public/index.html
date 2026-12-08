@@ -73,7 +73,7 @@
     /* Live camera / captured photo area */
     #drop {
       position: relative; border-radius: 12px; overflow: hidden; background: #000;
-      aspect-ratio: 4 / 3; max-height: 68vh; width: 100%; margin: 0 auto;
+      aspect-ratio: var(--cam-ratio, 4 / 3); max-height: 68vh; width: 100%; margin: 0 auto;
       border: 1.5px solid var(--line); transition: border-color .15s, box-shadow .15s;
     }
     #drop.over { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
@@ -380,6 +380,34 @@
     }
 
     let hasTwoCams = false;
+
+    // Best quality first; if the camera can't do that (or is picky), plain settings.
+    async function openCamera() {
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
+        });
+      } catch (err) {
+        if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) throw err;
+        return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+    }
+
+    // What went wrong, in words the person at the booth can act on.
+    function cameraProblem(err) {
+      const name = (err && err.name) || '';
+      const inApp = /FBAN|FBAV|Instagram|Line\/|WhatsApp|Snapchat|TikTok|wv\)/i.test(navigator.userAgent);
+      if (inApp) return ['Open this page in Chrome or Safari',
+        'Apps like WhatsApp, Instagram and Facebook block the camera in their own browser. Use the menu (⋮ or ⋯) and choose "Open in browser".'];
+      if (name === 'NotAllowedError' || name === 'SecurityError') return ['Camera access was blocked',
+        'Tap the camera or lock icon in the address bar, set Camera to Allow, then press Try again. You can still upload a photo below.'];
+      if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') return ['The camera is busy',
+        'Another app or tab is using it (Zoom, Teams, the Camera app, or this page in another tab). Close it, then press Try again.'];
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') return ['No camera found',
+        'Connect a webcam (or check it is switched on and enabled in Windows Settings > Privacy > Camera), then press Try again.'];
+      return ['Camera could not start', `${name || 'Unknown error'}. Press Try again, or upload a photo below.`];
+    }
+
     async function startCam() {
       if (!canLiveCam) {
         showMsg(icon('camera'), 'Live camera needs a secure address',
@@ -391,16 +419,12 @@
       showMsg(`<svg class="spin"><use href="#i-loader"/></svg>`, 'Starting camera…', 'Allow camera access if your browser asks.');
       camState = 'starting';
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
-        });
+        stream = await openCamera();
       } catch (err) {
         stream = null;
-        const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
-        showMsg(icon('alert'), denied ? 'Camera access was blocked' : 'No camera found',
-          denied ? 'Allow the camera from the icon in the address bar, then try again. You can still upload a photo below.'
-                 : 'Connect a webcam and try again, or upload a photo below.',
-          `<button class="btn" id="camRetry">${icon('flip')}Try again</button>`);
+        const [title, sub] = cameraProblem(err);
+        console.warn('Camera failed:', err && err.name, err && err.message);
+        showMsg(icon('alert'), title, sub, `<button class="btn" id="camRetry">${icon('flip')}Try again</button>`);
         return setState('nocam');
       }
       video.srcObject = stream;
@@ -408,7 +432,7 @@
       // Mirror like a mirror for front cameras / laptop webcams; the photo is saved the same way it looks.
       video.classList.toggle('mirror', st.facingMode !== 'environment');
       video.onloadedmetadata = () => {
-        if (video.videoWidth) $('drop').style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+        if (video.videoWidth) $('drop').style.setProperty('--cam-ratio', `${video.videoWidth} / ${video.videoHeight}`);
       };
       try { hasTwoCams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput').length > 1; } catch {}
       if (camState !== 'shot') setState('live');

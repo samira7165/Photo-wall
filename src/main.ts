@@ -1,3 +1,4 @@
+import './env'; // first: loads .env before anything reads process.env
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
