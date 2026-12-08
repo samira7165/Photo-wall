@@ -170,6 +170,12 @@ async function fatal(msg) {
     if (/Wrong print helper key|not enabled/.test(e.message)) {
       log(`   Check the key in ${path.basename(CONFIG_FILE)} matches PRINT_AGENT_KEY on the server.`);
     }
+    // When the server turns the helper away (no key yet, wrong key, restarting), socket.io
+    // gives up for good. Keep trying, so fixing the server is enough: no helper restart needed.
+    if (!socket.active) {
+      log('   Trying again in 10 seconds…');
+      setTimeout(() => { if (!socket.connected) socket.connect(); }, 10000);
+    }
   });
 
   socket.on('list-printers', async (ack) => ack(await listPrinters()));
