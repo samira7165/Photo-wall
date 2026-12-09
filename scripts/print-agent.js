@@ -143,6 +143,39 @@ async function fatal(msg) {
   process.exit(1);
 }
 
+/**
+ * Windows only, for as long as the helper runs:
+ * - turns off "QuickEdit" in this window: otherwise a click inside it starts a text selection
+ *   that freezes the helper, the website stops hearing from it and drops it ("ping timeout");
+ * - keeps the computer from going to sleep (the screen may still turn off).
+ * A small hidden PowerShell attached to this window does both and quits when the helper quits.
+ */
+function keepAlive() {
+  const ps = `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class XrK {
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateFile(string n, uint a, uint s, IntPtr sa, uint c, uint f, IntPtr t);
+  [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m);
+  [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);
+  [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);
+}
+'@
+$h = [XrK]::CreateFile('CONIN$', 0xC0000000, 3, [IntPtr]::Zero, 3, 0, [IntPtr]::Zero)
+$m = 0
+if ([XrK]::GetConsoleMode($h, [ref]$m)) { [void][XrK]::SetConsoleMode($h, ($m -band (-bnot 0x40)) -bor 0x80) }
+[void][XrK]::SetThreadExecutionState([uint32]'0x80000001')
+while (Get-Process -Id ${process.pid}) { Start-Sleep -Seconds 30 }
+`;
+  try {
+    const { spawn } = require('child_process');
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], { stdio: 'ignore' });
+    child.on('error', () => {});
+    process.on('exit', () => { try { child.kill(); } catch { /* already gone */ } });
+  } catch { /* optional: the helper works without it */ }
+}
+
 // ── Main ──────────────────────────────────────────────────
 (async () => {
   const cfg = await loadConfig();
@@ -150,6 +183,7 @@ async function fatal(msg) {
   // Packaged: unpack the print script from the .exe (refreshed every start, so it matches the .exe).
   if (PACKAGED) fs.writeFileSync(PS_SCRIPT, sea.getAsset('print-image.ps1', 'utf8'));
   const list = await listPrinters();
+  if (isWindows) keepAlive();
 
   console.log('\n🖨️  XR Interactive print helper');
   console.log(`   Website  : ${cfg.server}`);
@@ -168,8 +202,25 @@ async function fatal(msg) {
     reconnectionDelayMax: 10000,
   });
 
-  socket.on('connect', () => log('✅ Connected. Waiting for prints…'));
-  socket.on('disconnect', (reason) => log(`⚠️  Disconnected (${reason}). Reconnecting…`));
+  let lostAt = 0;
+  socket.on('connect', () => {
+    const away = lostAt ? ` again after ${Math.round((Date.now() - lostAt) / 1000)} s` : '';
+    lostAt = 0;
+    log(`✅ Connected${away}. Waiting for prints…`);
+  });
+  socket.on('disconnect', (reason) => {
+    lostAt = Date.now();
+    log(`⚠️  Disconnected (${reason}). Reconnecting…`);
+    const why = {
+      'ping timeout': 'No answer for about 45 s: the internet dropped, the computer slept, or this window was paused.',
+      'transport close': 'The connection was closed: the website restarted (e.g. a new deploy) or the internet dropped.',
+      'transport error': 'Network error: check the internet connection.',
+      'io server disconnect': 'The website closed the connection.',
+    }[reason];
+    if (why) log(`   ${why}`);
+    // socket.io does not retry by itself when the server ended the connection: do it here.
+    if (reason === 'io server disconnect') setTimeout(() => { if (!socket.connected) socket.connect(); }, 2000);
+  });
   socket.on('connect_error', async (e) => {
     log(`❌ Cannot connect: ${e.message}`);
     // Wrong key: stop retrying with it and ask for the right one, then save it.

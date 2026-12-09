@@ -103,6 +103,12 @@
       background: rgba(0,0,0,.45); color: #fff; backdrop-filter: blur(6px); }
     .round:hover { background: rgba(0,0,0,.65); }
     #camFlip { grid-column: 3; justify-self: end; }
+    #camPick { grid-column: 1; justify-self: start; max-width: 100%; height: 42px; padding: 0 30px 0 14px; border-radius: 21px; border: 0;
+      background: rgba(0,0,0,.45) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 12px center;
+      color: #fff; font: inherit; font-size: 13px; cursor: pointer; appearance: none; -webkit-appearance: none; backdrop-filter: blur(6px);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #camPick:hover { background-color: rgba(0,0,0,.65); }
+    #camPick option { color: #111; background: #fff; }
     #retake { position: absolute; top: 12px; right: 12px; z-index: 3; background: rgba(0,0,0,.55); border-color: rgba(255,255,255,.2); color: #fff; backdrop-filter: blur(6px); }
     .src-tag { position: absolute; top: 12px; left: 12px; z-index: 3; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
       padding: 4px 9px; border-radius: 6px; background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; gap: 6px; }
@@ -276,6 +282,7 @@
             <div class="src-tag live" id="srcTag" hidden>Live</div>
             <div class="cam-msg" id="camMsg"></div>
             <div class="cam-ctrl" id="camCtrl" hidden>
+              <select id="camPick" title="Choose camera" aria-label="Choose camera" hidden></select>
               <button id="snap" title="Take photo" aria-label="Take photo"></button>
               <button class="round" id="camFlip" title="Switch camera" aria-label="Switch camera"><svg><use href="#i-flip"/></svg></button>
             </div>
@@ -369,6 +376,7 @@
       camMsg.style.display = live || isShot ? 'none' : 'flex';
       $('camCtrl').hidden = !live;
       $('camFlip').hidden = !live || !hasTwoCams;
+      $('camPick').hidden = !live || !hasTwoCams;
       shot.hidden = !isShot;
       $('retake').hidden = !isShot;
       $('srcTag').hidden = !(live || isShot);
@@ -380,17 +388,39 @@
     }
 
     let hasTwoCams = false;
+    // Cameras on this device, and the one picked (by device id, so USB webcams can be chosen too).
+    let cams = [], camId = localStorage.getItem('pw-cam') || '';
 
     // Best quality first; if the camera can't do that (or is picky), plain settings.
     async function openCamera() {
+      const which = camId ? { deviceId: { exact: camId } } : { facingMode: facing };
       try {
         return await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
+          video: { ...which, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
         });
       } catch (err) {
         if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) throw err;
+        if (camId) { // the saved camera is unplugged or busy: forget it and use any camera
+          camId = ''; localStorage.removeItem('pw-cam');
+        }
         return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       }
+    }
+
+    /** Fills the camera picker; names only show once camera access is allowed. */
+    async function listCams(currentId) {
+      try { cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch { cams = []; }
+      hasTwoCams = cams.length > 1;
+      $('camPick').innerHTML = cams.map((d, i) =>
+        `<option value="${esc(d.deviceId)}">${esc(d.label || `Camera ${i + 1}`)}</option>`).join('');
+      if (currentId) $('camPick').value = currentId;
+    }
+
+    function useCam(id) {
+      if (!id) return;
+      camId = id;
+      localStorage.setItem('pw-cam', id);
+      startCam();
     }
 
     // What went wrong, in words the person at the booth can act on.
@@ -430,11 +460,13 @@
       video.srcObject = stream;
       const st = stream.getVideoTracks()[0]?.getSettings?.() || {};
       // Mirror like a mirror for front cameras / laptop webcams; the photo is saved the same way it looks.
-      video.classList.toggle('mirror', st.facingMode !== 'environment');
+      const label = stream.getVideoTracks()[0]?.label || '';
+      const back = st.facingMode === 'environment' || (!st.facingMode && /back|rear|environment/i.test(label));
+      video.classList.toggle('mirror', !back);
       video.onloadedmetadata = () => {
         if (video.videoWidth) $('drop').style.setProperty('--cam-ratio', `${video.videoWidth} / ${video.videoHeight}`);
       };
-      try { hasTwoCams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput').length > 1; } catch {}
+      await listCams(st.deviceId);
       if (camState !== 'shot') setState('live');
     }
     function stopCam() {
@@ -446,11 +478,18 @@
       if (e.target.closest('#nativeCam')) $('camInput').click();
       if (e.target.closest('#camRetry')) startCam();
     });
+    // Switch button: next camera in the list (front / back on phones, any webcam on a laptop).
     $('camFlip').onclick = () => {
+      if (cams.length > 1) {
+        const cur = stream?.getVideoTracks()[0]?.getSettings?.().deviceId || camId;
+        const i = cams.findIndex(d => d.deviceId === cur);
+        return useCam(cams[(i + 1) % cams.length].deviceId);
+      }
       facing = facing === 'environment' ? 'user' : 'environment';
       localStorage.setItem('pw-facing', facing);
       startCam();
     };
+    $('camPick').onchange = (e) => useCam(e.target.value);
     $('snap').onclick = () => {
       if (!video.videoWidth) return;
       const c = document.createElement('canvas');
