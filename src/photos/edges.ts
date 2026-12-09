@@ -18,8 +18,9 @@ export interface SafeBorderPlan {
  */
 export function planSafeBorder(data: Buffer, W: number, H: number, C: number, safePx: number): SafeBorderPlan | null {
   const THICK = Math.max(safePx * 1.6, 40); // a border this wide survives the cut anyway
-  const near = (i: number, j: number) =>
-    Math.abs(data[i] - data[j]) < 40 && Math.abs(data[i + 1] - data[j + 1]) < 40 && Math.abs(data[i + 2] - data[j + 2]) < 40;
+  const close = (i: number, j: number, tol: number) =>
+    Math.abs(data[i] - data[j]) < tol && Math.abs(data[i + 1] - data[j + 1]) < tol && Math.abs(data[i + 2] - data[j + 2]) < tol;
+  const near = (i: number, j: number) => close(i, j, 40);
   const at = (x: number, y: number) => (y * W + x) * C;
   const sides = [
     { len: H, depth: W, p: (k: number, t: number) => at(k, t) }, // left
@@ -44,16 +45,43 @@ export function planSafeBorder(data: Buffer, W: number, H: number, C: number, sa
     const even = lines.filter((l) => Math.abs(l.run - med) <= 3 && near(l.edge, ref)).length;
     return even >= lines.length * 0.7 ? med : null;
   };
-  const [L, R, T, B] = sides.map(border);
+  const found = sides.map(border);
+  const thinAt = found.findIndex((b) => b !== null);
+  if (thinAt < 0) return null;
+  // A side whose edge is the border colour but runs into artwork of a similar shade (e.g. a
+  // thin blue line under a dark-blue wave) still has that border: measure it strictly, so it
+  // gets the same width as the other sides instead of being treated as artwork to the edge.
+  const ref = sides[thinAt].p(0, Math.round(0.5 * (sides[thinAt].len - 1)));
+  const [L, R, T, B] = found.map((b, n) => {
+    if (b !== null) return b;
+    const s = sides[n];
+    const runs: number[] = [];
+    for (let f = 0.15; f <= 0.851; f += 0.05) {
+      const t = Math.round(f * (s.len - 1));
+      if (!close(s.p(0, t), ref, 20)) continue;
+      let k = 1;
+      while (k < THICK && close(s.p(k, t), s.p(0, t), 14)) k++;
+      runs.push(k);
+    }
+    if (runs.length < 11) return null; // edge isn't the border colour along most of the side
+    runs.sort((a, c) => a - c);
+    const med = runs[runs.length >> 1];
+    return med < THICK ? med : null;
+  });
   const thin = [L, R, T, B].filter((b): b is number => b !== null);
-  if (!thin.length || Math.min(...thin) >= safePx) return null;
+  if (Math.min(...thin) >= safePx) return null;
   const F = Math.max(safePx, ...thin); // every bordered side ends up this wide
 
-  // Largest scale that leaves room for the target border on each axis.
+  // Largest scale that leaves room for the target border on each axis. The two axes may differ
+  // by up to 1.5% (invisible) so every border comes out exactly the same width.
   const axisScale = (len: number, a: number | null, b: number | null) =>
     a !== null && b !== null ? (len - 2 * F) / (len - a - b) : a !== null ? (len - F) / (len - a) : b !== null ? (len - F) / (len - b) : 1;
-  const s = Math.min(1, axisScale(W, L, R), axisScale(H, T, B));
-  const pads = (len: number, a: number | null, b: number | null): [number, number] => {
+  const ax = Math.min(1, axisScale(W, L, R));
+  const ay = Math.min(1, axisScale(H, T, B));
+  const base = Math.min(ax, ay);
+  const sx = Math.min(ax, base * 1.015);
+  const sy = Math.min(ay, base * 1.015);
+  const pads = (len: number, a: number | null, b: number | null, s: number): [number, number] => {
     const free = len - Math.round(len * s);
     const need = (v: number | null) => (v === null ? 0 : Math.max(0, F - v * s));
     const slack = Math.max(0, free - need(a) - need(b));
@@ -62,8 +90,8 @@ export function planSafeBorder(data: Buffer, W: number, H: number, C: number, sa
     const first = Math.max(0, Math.min(free, Math.round(pa)));
     return [first, free - first];
   };
-  const [left, right] = pads(W, L, R);
-  const [top, bottom] = pads(H, T, B);
+  const [left, right] = pads(W, L, R, sx);
+  const [top, bottom] = pads(H, T, B, sy);
   return { width: W - left - right, height: H - top - bottom, left, right, top, bottom };
 }
 
