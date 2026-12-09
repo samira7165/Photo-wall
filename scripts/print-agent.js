@@ -57,6 +57,9 @@ function argsConfig() {
   return out;
 }
 
+/** Spaces and wrapping quotes are almost always pasting mistakes (same rule as the server). */
+const cleanKey = (v) => String(v || '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+
 function ask(q) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   return new Promise((r) => rl.question(q, (ans) => { rl.close(); r(ans.trim()); }));
@@ -73,8 +76,7 @@ async function loadConfig() {
   let changed = Object.keys(fromArgs).length > 0;
   if (!cfg.server) { cfg.server = await ask('Website address (e.g. https://photowall.example.com): '); changed = true; }
   if (!cfg.key) { cfg.key = await ask('Print helper key (PRINT_AGENT_KEY on the server): '); changed = true; }
-  // Spaces and wrapping quotes are almost always pasting mistakes (same rule as the server).
-  cfg.key = String(cfg.key || '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+  cfg.key = cleanKey(cfg.key);
   cfg.server = String(cfg.server || '').replace(/\/+$/, '');
   if (!/^https?:\/\//.test(cfg.server)) cfg.server = 'https://' + cfg.server;
   cfg.name = cfg.name || os.hostname();
@@ -168,10 +170,25 @@ async function fatal(msg) {
 
   socket.on('connect', () => log('✅ Connected. Waiting for prints…'));
   socket.on('disconnect', (reason) => log(`⚠️  Disconnected (${reason}). Reconnecting…`));
-  socket.on('connect_error', (e) => {
+  socket.on('connect_error', async (e) => {
     log(`❌ Cannot connect: ${e.message}`);
-    if (/Wrong print helper key|not enabled/.test(e.message)) {
-      log(`   Check the key in ${path.basename(CONFIG_FILE)} matches PRINT_AGENT_KEY on the server.`);
+    // Wrong key: stop retrying with it and ask for the right one, then save it.
+    if (/Wrong print helper key/.test(e.message)) {
+      socket.disconnect();
+      console.log('');
+      let key = '';
+      while (!key) {
+        key = cleanKey(await ask('Type the correct print helper key (PRINT_AGENT_KEY on the server) and press Enter: '));
+      }
+      cfg.key = key;
+      fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2));
+      log(`Saved the new key to ${path.basename(CONFIG_FILE)} (${key.length} characters). Connecting…`);
+      socket.auth = { ...socket.auth, key };
+      socket.connect();
+      return;
+    }
+    if (/not enabled/.test(e.message)) {
+      log(`   The website has no PRINT_AGENT_KEY set yet. Set it on the server; this helper keeps trying.`);
     }
     // When the server turns the helper away (no key yet, wrong key, restarting), socket.io
     // gives up for good. Keep trying, so fixing the server is enough: no helper restart needed.
