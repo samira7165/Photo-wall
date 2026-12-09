@@ -73,6 +73,8 @@ async function loadConfig() {
   let changed = Object.keys(fromArgs).length > 0;
   if (!cfg.server) { cfg.server = await ask('Website address (e.g. https://photowall.example.com): '); changed = true; }
   if (!cfg.key) { cfg.key = await ask('Print helper key (PRINT_AGENT_KEY on the server): '); changed = true; }
+  // Spaces and wrapping quotes are almost always pasting mistakes (same rule as the server).
+  cfg.key = String(cfg.key || '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
   cfg.server = String(cfg.server || '').replace(/\/+$/, '');
   if (!/^https?:\/\//.test(cfg.server)) cfg.server = 'https://' + cfg.server;
   cfg.name = cfg.name || os.hostname();
@@ -149,6 +151,7 @@ async function fatal(msg) {
 
   console.log('\n🖨️  XR Interactive print helper');
   console.log(`   Website  : ${cfg.server}`);
+  console.log(`   Key      : ${cfg.key.slice(0, 2)}${'•'.repeat(Math.max(0, cfg.key.length - 2))} (${cfg.key.length} characters)`);
   console.log(`   Settings : ${CONFIG_FILE}   (delete this file to change the website or key)`);
   console.log(`   Printer  : ${cfg.printer || '(chosen on the admin page)'}${list.default ? `   · system default: ${list.default}` : ''}`);
   console.log(`   Printers : ${list.printers.join(', ') || 'none found'}`);

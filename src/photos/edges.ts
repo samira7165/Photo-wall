@@ -1,3 +1,72 @@
+export interface SafeBorderPlan {
+  /** Size the image is shrunk to before padding back to the original size. */
+  width: number;
+  height: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Photo printers cut a borderless print with about 1 mm of play, so a thin border drawn at the
+ * very edge of a frame (e.g. a 3 px blue line) gets cut off on one side. This measures the
+ * plain-colour border on each side and, if any side is thinner than `safePx`, returns how to
+ * shrink the image and pad it (by repeating the edge pixels) so every bordered side ends up the
+ * same, safe width. Sides without a thin, even border (photo or artwork to the edge) are left
+ * alone. Returns null when nothing needs to change.
+ */
+export function planSafeBorder(data: Buffer, W: number, H: number, C: number, safePx: number): SafeBorderPlan | null {
+  const THICK = Math.max(safePx * 1.6, 40); // a border this wide survives the cut anyway
+  const near = (i: number, j: number) =>
+    Math.abs(data[i] - data[j]) < 40 && Math.abs(data[i + 1] - data[j + 1]) < 40 && Math.abs(data[i + 2] - data[j + 2]) < 40;
+  const at = (x: number, y: number) => (y * W + x) * C;
+  const sides = [
+    { len: H, depth: W, p: (k: number, t: number) => at(k, t) }, // left
+    { len: H, depth: W, p: (k: number, t: number) => at(W - 1 - k, t) }, // right
+    { len: W, depth: H, p: (k: number, t: number) => at(t, k) }, // top
+    { len: W, depth: H, p: (k: number, t: number) => at(t, H - 1 - k) }, // bottom
+  ];
+  /** Thickness of an even, plain-colour border on a side; null if there is none (or it is already thick). */
+  const border = (s: (typeof sides)[number]): number | null => {
+    const lines: { run: number; edge: number }[] = [];
+    for (let f = 0.15; f <= 0.851; f += 0.05) {
+      const t = Math.round(f * (s.len - 1));
+      const edge = s.p(0, t);
+      let k = 1;
+      while (k < THICK && k < s.depth / 4 && near(s.p(k, t), edge)) k++;
+      lines.push({ run: k, edge });
+    }
+    const runs = lines.map((l) => l.run).sort((a, b) => a - b);
+    const med = runs[runs.length >> 1];
+    if (med >= THICK) return null;
+    const ref = lines.find((l) => l.run === med)!.edge;
+    const even = lines.filter((l) => Math.abs(l.run - med) <= 3 && near(l.edge, ref)).length;
+    return even >= lines.length * 0.7 ? med : null;
+  };
+  const [L, R, T, B] = sides.map(border);
+  const thin = [L, R, T, B].filter((b): b is number => b !== null);
+  if (!thin.length || Math.min(...thin) >= safePx) return null;
+  const F = Math.max(safePx, ...thin); // every bordered side ends up this wide
+
+  // Largest scale that leaves room for the target border on each axis.
+  const axisScale = (len: number, a: number | null, b: number | null) =>
+    a !== null && b !== null ? (len - 2 * F) / (len - a - b) : a !== null ? (len - F) / (len - a) : b !== null ? (len - F) / (len - b) : 1;
+  const s = Math.min(1, axisScale(W, L, R), axisScale(H, T, B));
+  const pads = (len: number, a: number | null, b: number | null): [number, number] => {
+    const free = len - Math.round(len * s);
+    const need = (v: number | null) => (v === null ? 0 : Math.max(0, F - v * s));
+    const slack = Math.max(0, free - need(a) - need(b));
+    // Extra room goes to the side without a border, or is shared when both (or neither) have one.
+    const pa = (a === null) === (b === null) ? need(a) + slack / 2 : a !== null ? need(a) : free - need(b);
+    const first = Math.max(0, Math.min(free, Math.round(pa)));
+    return [first, free - first];
+  };
+  const [left, right] = pads(W, L, R);
+  const [top, bottom] = pads(H, T, B);
+  return { width: W - left - right, height: H - top - bottom, left, right, top, bottom };
+}
+
 /**
  * Frame exports often have a hairline of white or see-through pixels (1-5 px) outside their
  * coloured edge.

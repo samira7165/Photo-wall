@@ -5,10 +5,10 @@ import { basename, join } from 'path';
 import { promisify } from 'util';
 import sharp from 'sharp';
 import { FramesService } from './frames.service';
-import { fixEdgeSlivers } from './edges';
+import { fixEdgeSlivers, planSafeBorder } from './edges';
 import { Photo, UPLOAD_DIR } from './photos.service';
 import { PhotosGateway } from './photos.gateway';
-import { PrintAgentGateway, agentMode } from './print-agent.gateway';
+import { AGENT_KEY, PrintAgentGateway, agentMode, maskKey } from './print-agent.gateway';
 
 const run = promisify(execFile);
 const PRINTS_DIR = join(process.cwd(), 'prints');
@@ -52,7 +52,7 @@ export class PrintService implements OnModuleInit {
 
   async onModuleInit() {
     this.screens.printerProvider = () => this.agent.status();
-    this.logger.log(agentMode() ? 'Printing via the print helper (PRINT_AGENT_KEY is set)' : 'Printing on this computer');
+    this.logger.log(agentMode() ? `Printing via the print helper · key ${maskKey(AGENT_KEY)}` : 'Printing on this computer');
     if (!existsSync(PRINTS_DIR)) mkdirSync(PRINTS_DIR, { recursive: true });
     try {
       this.settings = { ...this.settings, ...JSON.parse(await fs.readFile(SETTINGS_FILE, 'utf8')) };
@@ -188,11 +188,27 @@ export class PrintService implements OnModuleInit {
   }
 }
 
-/** Final print image: thin white slivers at the edge painted over, as JPEG. */
+/**
+ * Border that must survive the printer's cut, in mm. Borderless photo printers (HiTi) trim the
+ * sheet with about 1 mm of play, so a thinner border at the edge disappears on one side.
+ */
+const SAFE_BORDER_MM = 2;
+
+/**
+ * Final print image, as JPEG: thin white slivers at the edge painted over, and a thin border
+ * at the edge widened to a safe, even width so the printer's cut can't remove it on one side.
+ */
 async function fillEdgeSlivers(img: sharp.Sharp): Promise<Buffer> {
   const { data, info } = await img.removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  fixEdgeSlivers(data, info.width, info.height, info.channels);
-  return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
+  const { width: W, height: H, channels: C } = info;
+  fixEdgeSlivers(data, W, H, C);
+  const raw = { raw: { width: W, height: H, channels: C } } as const;
+  const safePx = Math.round((SAFE_BORDER_MM / 101.6) * Math.min(W, H)); // short side = 4" = 101.6 mm
+  const plan = planSafeBorder(data, W, H, C, safePx);
+  if (!plan) return sharp(data, raw).jpeg({ quality: 95 }).toBuffer();
+  const shrunk = await sharp(data, raw).resize(plan.width, plan.height, { fit: 'fill' }).toBuffer();
+  return sharp(shrunk, { raw: { width: plan.width, height: plan.height, channels: C } })
+    .extend({ top: plan.top, bottom: plan.bottom, left: plan.left, right: plan.right, extendWith: 'copy' })
     .jpeg({ quality: 95 })
     .toBuffer();
 }

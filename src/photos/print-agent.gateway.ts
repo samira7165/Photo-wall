@@ -11,7 +11,11 @@ import { Namespace, Socket } from 'socket.io';
 import { PhotosGateway } from './photos.gateway';
 
 /** Set on the server (e.g. Hostinger / Render) to send prints to the print helper instead of a local printer. */
-export const AGENT_KEY = process.env.PRINT_AGENT_KEY || '';
+/** Spaces and wrapping quotes are almost always pasting mistakes: ignore them. */
+export const cleanKey = (v: unknown) => String(v ?? '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+/** First 2 characters + length, safe to show in logs so both sides can be compared. */
+export const maskKey = (k: string) => (k ? `${k.slice(0, 2)}${'•'.repeat(Math.max(0, k.length - 2))} (${k.length} characters)` : '(not set)');
+export const AGENT_KEY = cleanKey(process.env.PRINT_AGENT_KEY);
 export const agentMode = () => AGENT_KEY.length > 0;
 
 export interface AgentInfo {
@@ -59,7 +63,7 @@ export class PrintAgentGateway implements OnGatewayInit, OnGatewayConnection, On
     ns.use((socket, next) => {
       const key = String(socket.handshake.auth?.key ?? '');
       if (!agentMode()) return next(new Error('Print helper is not enabled on this server (PRINT_AGENT_KEY is not set).'));
-      if (!key || !same(key, AGENT_KEY)) return next(new Error('Wrong print helper key.'));
+      if (!key || !same(cleanKey(key), AGENT_KEY)) return next(new Error('Wrong print helper key.'));
       next();
     });
   }
